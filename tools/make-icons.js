@@ -103,6 +103,17 @@ if (process.argv.includes('--toss')) {
   console.log(`wrote docs/listing/toss/icon-600.png (600x600, ${buf.length} bytes)`);
   process.exit(0);
 }
+// --ms: the Microsoft Store's 1:1 images (opaque, square corners, full bleed as --toss) -> docs/listing/ms/:
+// boxart-1080.png 1:1 상자 아트 1080 x 1080 (the bubble 960 of 1080) and tile-300.png 1:1 앱 타일 아이콘 300 x 300 (280 of 300)
+if (process.argv.includes('--ms')) {
+  const dir = path.join(ROOT, 'docs', 'listing', 'ms');
+  fs.mkdirSync(dir, { recursive: true });
+  for (const [name, size, scale] of [['boxart-1080.png', 1080, 24], ['tile-300.png', 300, 7]]) {
+    const buf = render(size, scale, 0); fs.writeFileSync(path.join(dir, name), buf);
+    console.log(`wrote docs/listing/ms/${name} (${size}x${size}, ${buf.length} bytes)`);
+  }
+  process.exit(0);
+}
 fs.mkdirSync(OUT, { recursive: true });
 const made = ICONS.map(([name, size, scale, r]) => { const buf = render(size, scale, r); fs.writeFileSync(path.join(OUT, name), buf); return [name, size, buf]; });
 for (const [name, size, buf] of made) console.log(`wrote src/pwa/icons/${name} (${size}x${size}, ${buf.length} bytes)`);

@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>개인정보처리방침 - 뽀득뽀득 목욕탕</title>
+<meta name="description" content="뽀득뽀득 목욕탕이 어떤 정보를 왜, 어디에, 얼마나 두는지 알려 드려요.">
+<style>
+  /* build.js copies this page to deploy/privacy.html as it is (no fonts or scripts from other sites) */
+  :root { --bg: #0a2327; --card: #0f3238; --line: #1d4a51; --ink: #e9f6f4; --soft: #a9cdc9; --hi: #ffd54a; --link: #7fe0d4; }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; word-break: keep-all; overflow-wrap: anywhere; background: var(--bg); color: var(--ink); font: 16px/1.7 system-ui, -apple-system, "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 26px; line-height: 1.35; margin: 0 0 6px; color: var(--hi); }
+  h2 { font-size: 19px; margin: 36px 0 10px; padding-top: 18px; border-top: 1px solid var(--line); }
+  h3 { font-size: 16px; margin: 20px 0 6px; color: var(--hi); }
+  p, li { color: var(--ink); }
+  .date { color: var(--soft); margin: 0 0 20px; }
+  .box { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  ul { padding-left: 22px; margin: 8px 0; }
+  li { margin: 4px 0; }
+  .soft { color: var(--soft); font-size: 15px; }
+  a { color: var(--link); }
+  .tbl { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 15px; }
+  .tbl th, .tbl td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+  .tbl th { background: var(--card); color: var(--soft); font-weight: 600; }
+  .wrap { overflow-x: auto; }
+  @media (max-width: 560px) { .tbl { font-size: 14px; } .tbl th, .tbl td { padding: 6px 8px; } }
+</style>
+</head>
+<body>
+<main>
+<h1>뽀득뽀득 목욕탕 개인정보처리방침</h1>
+<p class="date">시행일: [[시행일]]</p>
+
+<div class="box">
+  <p style="margin:0">뽀득뽀득 목욕탕(이하 "게임")은 개인 개발자가 무료로 만들고 운영하는 게임이에요. 이 페이지는 게임이 어떤 정보를 왜, 어디에, 얼마나 오래 두는지 알려 드려요.</p>
+  <ul>
+    <li>광고, 결제, 이용 행동 분석(추적) 도구는 쓰지 않아요.</li>
+    <li>로그인하지 않고 <b>손님으로</b> 하면 게임 기록은 이 기기 안에만 있고, 운영자에게 보내지 않아요.</li>
+    <li>구글 로그인은 고를 수 있어요. 로그인하면 다른 기기에서도 기록을 이어서 할 수 있어요.</li>
+  </ul>
+</div>
+
+<h2>1. 처리하는 정보와 목적</h2>
+
+<h3>손님으로 할 때 (모든 이용자)</h3>
+<ul>
+  <li><b>이 기기의 브라우저 저장소</b>에 최고 점수, 트로피, 비누 코인, 아이템, 고른 동물, 게임 속 별명, 소리 설정을 저장해요.</li>
+  <li>목적: 게임 진행을 저장하려고요. 이 정보는 운영자에게 보내지 않아요.</li>
+</ul>
+
+<h3>구글로 로그인할 때 (선택)</h3>
+<div class="wrap"><table class="tbl">
+  <tr><th>정보</th><th>어디에</th><th>목적</th></tr>
+  <tr><td>구글 계정의 이메일 주소, 이름, 프로필 사진, 계정 고유번호</td><td>Firebase 인증 (Google)</td><td>로그인 확인. 게임 기록에는 이메일, 이름, 사진을 넣지 않아요.</td></tr>
+  <tr><td>계정 고유번호, 게임 속 별명, 트로피와 승패 기록, 비누 코인과 아이템, 꾸미기, 기기마다 만든 무작위 번호, 저장 시각</td><td>Firestore 데이터베이스 (Google, 서울 지역)</td><td>기록 저장, 여러 기기에서 기록 이어가기</td></tr>
+</table></div>
+<p class="soft">이 기록은 본인만 읽고 쓸 수 있어요. 공개 순위표는 없어요.</p>
+
+<h3>친구 기능을 쓸 때 (로그인한 경우, 선택)</h3>
+<ul>
+  <li>친구 코드, 게임 속 별명, 혼자 하기 최고 기록, 트로피, 고른 동물과 꾸미기를 저장해요. 친구 요청을 <b>수락한 친구에게만</b> 보여요.</li>
+  <li>친구 요청(보낸 사람의 별명, 친구 코드, 동물과 꾸미기, 보낸 시각)과 같이 하기 초대(방 코드, 게임 종류, 보낸 사람의 별명, 보낸 시각)를 받는 사람만 볼 수 있게 저장해요. 수락하거나 거절하면 지워져요. 오래된 초대는 저절로 지워지지 않을 수 있어요.</li>
+</ul>
+
+<h3>온라인으로 같이 할 때</h3>
+<ul>
+  <li>방 코드, 게임 속 별명, 고른 동물, 게임 중 조작과 캐릭터 위치를 같은 방 사람들에게 전달해요.</li>
+  <li>보통은 <b>중계 서버</b>(Cloudflare)를 거쳐요. 중계 서버는 받은 내용을 저장하지 않고 바로 전달하며, 방이 끝나면 남지 않아요.</li>
+  <li>중계 서버에 연결되지 않을 때는 PeerJS 연결 서버와 기기끼리의 직접 연결(WebRTC, 필요하면 Metered 중계 서버)로 이어져요. 이때는 연결을 위해 <b>같은 방 사람들끼리 인터넷 주소(IP 주소)가 서로 전달될 수 있어요.</b></li>
+</ul>
+
+<h3>토스 앱에서 할 때</h3>
+<ul>
+  <li>토스가 주는 게임용 키(이 게임에서만 쓰는, 누구인지 알 수 없는 값)로 기록을 구분해요. 이름이나 전화번호는 받지 않아요.</li>
+  <li>순위표 점수는 토스에 저장돼요. 구글 로그인과 친구 기능은 토스 앱에서는 쓰지 않아요.</li>
+</ul>
+
+<h3>게임을 열 때 자동으로 생기는 정보</h3>
+<p>페이지, 글꼴, 프로그램 파일을 받을 때 인터넷 주소(IP 주소)와 브라우저 정보가 그 파일을 주는 회사(아래 4번)에 전달되고, 그 회사의 접속 기록에 남을 수 있어요. 운영자는 이 기록을 따로 모으지 않아요.</p>
+
+<h2>2. 보관 기간과 삭제</h2>
+<ul>
+  <li><b>기기에 저장한 기록</b>: 브라우저의 사이트 데이터를 지우면 사라져요.</li>
+  <li><b>로그인 기록과 친구 정보</b>: 삭제를 요청할 때까지 보관해요. 요청을 받으면 확인한 뒤 Firebase 인증 계정과 게임 기록을 지체 없이 지워요.</li>
+  <li><b>온라인 플레이 중 전달되는 정보</b>: 저장하지 않아요.</li>
+</ul>
+
+<h2>3. 다른 사람에게 주는 정보</h2>
+<p>정보를 팔거나 다른 사람에게 주지 않아요. 같은 방 사람과 수락한 친구에게 보이는 정보(1번)만 예외예요. 법에 따라 수사기관 등이 요청하는 경우는 법이 정한 대로 따라요.</p>
+
+<h2>4. 처리를 맡기는 곳 (국외 이전 포함)</h2>
+<p>게임을 운영하려고 아래 서비스를 써요. 게임을 이용할 때 인터넷으로 정보가 전송되며, 각 회사의 서버는 한국 밖에 있을 수 있어요.</p>
+<div class="wrap"><table class="tbl">
+  <tr><th>회사 (서비스)</th><th>맡기는 일</th><th>전송되는 정보</th></tr>
+  <tr><td>Google LLC (Firebase 인증, Firestore, Firebase 호스팅, Google Fonts)</td><td>로그인, 기록 저장, 페이지와 글꼴 제공</td><td>1번의 로그인 정보와 게임 기록, 접속 정보</td></tr>
+  <tr><td>Cloudflare, Inc. (중계 서버, cdnjs)</td><td>온라인 플레이 중계, 프로그램 파일 제공</td><td>온라인 플레이 정보, 접속 정보</td></tr>
+  <tr><td>GitHub, Inc. (GitHub Pages)</td><td>게임 페이지 제공 (두 번째 주소)</td><td>접속 정보</td></tr>
+  <tr><td>jsDelivr (프로그램 파일 제공)</td><td>프로그램 파일 제공 (예비)</td><td>접속 정보</td></tr>
+  <tr><td>PeerJS (연결 서버), Metered (중계 서버)</td><td>중계 서버가 안 될 때 기기끼리 연결</td><td>온라인 플레이 정보, 접속 정보</td></tr>
+</table></div>
+<p class="soft">각 회사가 접속 기록을 얼마나 두는지는 그 회사의 개인정보처리방침을 따라요. 이전을 원하지 않으면 손님으로 하거나 온라인 플레이를 쓰지 않으면 돼요. 다만 페이지를 여는 데 필요한 접속 정보는 막을 수 없어요.</p>
+
+<h2>5. 이용자의 권리</h2>
+<ul>
+  <li>내 정보를 보거나 고치거나 지워 달라고, 또는 처리를 멈춰 달라고 언제든 요청할 수 있어요. 아래 이메일로 보내 주세요.</li>
+  <li>게임 안 <b>내 기록</b>에서 언제든 로그아웃할 수 있어요.</li>
+  <li>만 14세 미만 어린이는 손님으로 하거나, 보호자의 동의를 받고 구글 로그인을 해 주세요. 보호자는 아이 정보를 보거나 지워 달라고 요청할 수 있어요.</li>
+</ul>
+
+<h2>6. 안전하게 지키는 방법</h2>
+<ul>
+  <li>데이터베이스 접근 규칙으로 각 기록을 본인만(친구 정보는 수락한 친구만) 읽을 수 있게 막아요.</li>
+  <li>모든 전송은 암호화된 연결(HTTPS, WSS)로 해요.</li>
+  <li>관리 화면에는 운영자만 들어갈 수 있고, 운영자는 꼭 필요할 때만 기록을 열어 봐요.</li>
+</ul>
+
+<h2>7. 쿠키와 브라우저 저장소</h2>
+<p>광고나 분석용 쿠키는 쓰지 않아요. 게임 진행 저장과 로그인 유지에 브라우저 저장소를 써요. 브라우저 설정에서 사이트 데이터를 지우면 함께 지워져요.</p>
+
+<h2>8. 개인정보 보호책임자와 문의</h2>
+<div class="box">
+  <p style="margin:0">개인정보 보호책임자: 뽀득뽀득 목욕탕 운영자 (개인 개발자)<br>이메일: [[문의 이메일]]</p>
+</div>
+<p class="soft">개인정보 침해에 대한 신고나 상담은 아래 기관에도 할 수 있어요.</p>
+<ul class="soft">
+  <li>개인정보침해신고센터: privacy.kisa.or.kr, 국번 없이 118</li>
+  <li>개인정보분쟁조정위원회: www.kopico.go.kr, 1833-6972</li>
+</ul>
+
+<h2>9. 이 방침이 바뀔 때</h2>
+<p>내용이 바뀌면 이 페이지에 새 시행일과 함께 알려 드려요.</p>
+</main>
+</body>
+</html>

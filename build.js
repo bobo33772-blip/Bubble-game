@@ -9,6 +9,7 @@
 //   deploy/manifest.webmanifest   the web app manifest (name, icons, colours, display) - made here from the constants
 //   deploy/sw.js                  src/pwa/sw.js with this build's hash, app shell and CDN list filled in
 //   deploy/icons/*.png            copied from src/pwa/icons (drawn from the game's pixel art by tools/make-icons.js)
+//   deploy/privacy.html           src/pwa/privacy.html as it is: the 개인정보처리방침 (the Microsoft Store's privacy URL)
 //   C:/Temp/bogeul/deploy/        a copy of those files for tools/pwa-check.js (served over http: no workers on file://)
 //   C:/Temp/bogeul/preview.html   a local preview mimicking the artifact skeleton (headless Chrome)
 //   C:/Temp/bogeul/test-<name>.html for every src/tests/<name>.js driver (page + driver)
@@ -317,7 +318,11 @@ const swSrc = fs.readFileSync(path.join(pwaDir, 'sw.js'), 'utf8');
 const swOf = (build) => swSrc.replace("'__PG_BUILD__'", () => JSON.stringify(build)).replace('__PG_SHELL__', () => JSON.stringify(SHELL)).replace('__PG_CDN__', () => JSON.stringify(CDN));
 // every file of the deploy, made for a build id. Anything new the deploy needs goes in this list (and into SHELL when
 // it must work offline): then it is part of the build hash, written, copied for the tests and zipped for itch.io
-const deployFilesOf = (build) => [['index.html', deployOf(build, fbConf, '', RELAY)], ['manifest.webmanifest', manifestText], ['sw.js', swOf(build)], ...icons.map((i) => [i.src, i.buf])];
+// privacy.html: the 개인정보처리방침 (the Microsoft Store listing's privacy policy URL, docs/listing/ms/README.md) - a
+// static page copied as it is; not in SHELL (the worker leaves it alone: it only answers the root page)
+const privacy = fs.readFileSync(path.join(pwaDir, 'privacy.html'), 'utf8');
+if (/[[[^]]+]]/.test(privacy)) console.warn('NOTE src/pwa/privacy.html still has a blank to fill in: ' + privacy.match(/[[[^]]+]]/g).join(' '));
+const deployFilesOf = (build) => [['index.html', deployOf(build, fbConf, '', RELAY)], ['manifest.webmanifest', manifestText], ['sw.js', swOf(build)], ...icons.map((i) => [i.src, i.buf]), ['privacy.html', privacy]];
 // the build hash: every byte of every file (made with a placeholder id) - any change makes a new worker, so installed
 // apps take the new deploy on their next online start
 const hash = crypto.createHash('sha256');

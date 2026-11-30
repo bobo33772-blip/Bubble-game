@@ -3,6 +3,8 @@
 // Not a test (no pass / fail): tools/make-listing.js runs it and writes docs/listing/toss/.
 //   #out=thumb  1932 x 828 썸네일 (게임 앱): two close-ups side by side, a 4-animal battle | a 4-player 거품 축구 - the core
 //               play, no padding, no text (the console's rules: show the play screen, don't fill with colour / blur)
+//   #out=page&scene=title|solo|battle|party   the Microsoft Store's desktop screenshots (docs/listing/ms/, 1920 x 1080):
+//               the real page as it is laid out at that size, a scene staged on it, nothing drawn over it
 // Prints "LISTING READY <out>" (or "LISTING FAIL <why>").
 (function () {
   'use strict';
@@ -21,7 +23,8 @@
     return c;
   }
   // a 4-animal battle on the bathhouse arena: the cat caught in the penguin's bubble, the duck blowing at the frog mid-hop
-  function battle(D, G) {
+  function battle(D, G) { stageBattle(D, G); return grab(D); }
+  function stageBattle(D, G) {
     D.seed(3); D.local.battle(CHARS, { perks: true, arena: 0, countdown: false }); G.manual = true;
     G.enemies = []; G.items = []; clean(G);
     const at = [[28, 196], [98, 196], [62, 196], [128, 196]];
@@ -34,17 +37,17 @@
     tap('jump', 2, 8);
     tap('shoot', 0);
     D.step(7); tap('shoot', 3); D.step(5); clean(G);
-    return grab(D);
   }
   // 거품 축구 (4 players, 2v2): everyone around the ball, a bubble flying at it
-  async function soccer(D, G) {
+  async function soccer(D, G) { return (await stageSoccer(D, G)) ? grab(D) : null; }
+  async function stageSoccer(D, G) {
     D.seed(4); D.local.party(CHARS, { plan: ['ball'] }); G.manual = true;
     const P = D.party;
     for (let i = 0; i < 400 && G.mode !== 'card'; i++) D.step(1);
     for (let i = 0; i < 40 && P.state().t < 12; i++) D.step(1);
     for (const p of G.players) P.ready(p.slot);
     for (let i = 0; i < 900 && G.mode !== 'playing'; i++) D.step(1);
-    if (G.mode !== 'playing') return null;
+    if (G.mode !== 'playing') return false;
     D.step(200); clean(G);
     // the ball up in the air between the teams, the duck jumping at it, the cat blowing a bubble at it
     const B = G.mini && G.mini.ball;
@@ -55,7 +58,22 @@
     tap('right', 0); tap('left', 1); tap('left', 2); tap('right', 3);
     if (B) { B.x = 128; B.y = 150; B.vx = 0.3; B.vy = -0.6; }
     tap('jump', 0, 7); tap('shoot', 1); D.step(6); clean(G);
-    return grab(D);
+    return true;
+  }
+  // a solo round in full swing: the duck under a ceiling of 때 monsters, most of them caught in bubbles, one more on the way
+  function stageSolo(D, G) {
+    D.seed(+(Q.get('seed') || 5)); D.start(+(Q.get('round') || 2), 'duck');
+    for (let i = 0; i < 600 && G.mode !== 'playing'; i++) D.step(1);
+    D.step(+(Q.get('settle') || 150)); G.banner = null; G.bannerQ = []; G.words = [];
+    const free = G.enemies.filter((e) => e.state === 'active');
+    // (catch all but one: the bubbles float with a monster inside each, one monster still roams)
+    const keep = free[free.length - 1];
+    if (keep) keep.state = 'hold';
+    D.trapAll();
+    if (keep) keep.state = 'active';
+    D.step(40); G.banner = null; G.bannerQ = []; G.words = [];
+    const tap = (a, n) => { D.press(a, true, 0); D.step(n || 1); D.press(a, false, 0); };
+    tap('jump', 6); tap('shoot'); D.step(6); D.step(0);
   }
   // crop (x, y, w, h) of a frame at a whole-number scale k into ctx at (dx, dy)
   function blit(ctx, frame, x, y, w, h, k, dx, dy) { ctx.imageSmoothingEnabled = false; ctx.drawImage(frame, x, y, w, h, dx, dy, w * k, h * k); }
@@ -65,6 +83,16 @@
     const D = PG.debug, G = D.G;
     if (!D) { log('LISTING FAIL no PG.debug'); return; }
     D.audio && D.audio.mute && D.audio.mute(true);
+    if (OUT === 'page') {
+      const scene = Q.get('scene') || 'title';
+      if (scene === 'solo') stageSolo(D, G);
+      else if (scene === 'battle') { stageBattle(D, G); D.step(0); }
+      else if (scene === 'party') { if (!(await stageSoccer(D, G))) { log('LISTING FAIL soccer never played'); return; } D.step(0); }
+      else if (scene !== 'title') { log('LISTING FAIL no scene ' + scene); return; }
+      await sleep(scene === 'title' ? 1500 : 300);
+      log('LISTING READY page ' + scene + ' ' + innerWidth + 'x' + innerHeight);
+      return;
+    }
     const W = innerWidth, H = innerHeight, cv = document.createElement('canvas');
     cv.width = W; cv.height = H; cv.style.cssText = 'position:fixed;left:0;top:0;z-index:2147483647;width:' + W + 'px;height:' + H + 'px;background:#0a2327';
     const ctx = cv.getContext('2d');

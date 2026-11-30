@@ -3,7 +3,12 @@
 //   thumbnail-1932x828.png       썸네일 (게임 앱) 1932 x 828 PNG: a battle | a 거품 축구, close-ups at x7 (src/tests/listing.js)
 //   screenshot-1504x741.png      가로 스크린샷 1504 x 741 PNG: a 4-animal battle in the Toss layout on a landscape phone
 //                                (test-toss.html #shot=listing - its fit checks run too)
-// Usage: node tools/make-listing.js [--no-build]   (PG_BUILD_TEMP / PG_HTTP_PORT as for run-all; headless Chrome muted)
+// --ms: the Microsoft Store listing instead -> docs/listing/ms/ (docs/listing/ms/README.md says where each one goes):
+//   screenshot-1-title.png .. screenshot-4-party.png   데스크톱 스크린샷 1920 x 1080 PNG (the store asks >= 1366 x 768): the
+//                                real page at that size - 타이틀, 혼자 하기, 배틀, 파티 거품 축구 (src/tests/listing.js #out=page)
+//   boxart-1080.png, tile-300.png  1:1 상자 아트 1080 x 1080 (a game's main logo when there is no 2:3 poster) and the 1:1
+//                                앱 타일 아이콘 300 x 300 (tools/make-icons.js --ms)
+// Usage: node tools/make-listing.js [--ms] [--no-build]   (PG_BUILD_TEMP / PG_HTTP_PORT as for run-all; headless Chrome muted)
 'use strict';
 const { spawnSync } = require('child_process');
 const fs = require('fs');
@@ -12,7 +17,8 @@ const http = require('http');
 const { T } = require('./env');
 
 const ROOT = path.join(__dirname, '..');
-const OUT = path.join(ROOT, 'docs', 'listing', 'toss');
+const MS = process.argv.includes('--ms');
+const OUT = path.join(ROOT, 'docs', 'listing', MS ? 'ms' : 'toss');
 const PORT = +process.env.PG_HTTP_PORT || 8765;
 const HTTP = `http://localhost:${PORT}/`;
 const node = (args, env) => spawnSync(process.execPath, args, { cwd: ROOT, encoding: 'utf8', env: Object.assign({}, process.env, env || {}) });
@@ -27,9 +33,10 @@ const up = () => new Promise((r) => { const q = http.get(HTTP + 'preview.html', 
   let srv = null;
   if (!(await up())) srv = require('./serve').start(PORT, T, { quiet: true });
   let bad = 0;
-  const ic = node([path.join(__dirname, 'make-icons.js'), '--toss']);
+  const ic = node([path.join(__dirname, 'make-icons.js'), MS ? '--ms' : '--toss']);
   process.stdout.write(ic.stdout); if (ic.status !== 0) { bad++; process.stdout.write(ic.stderr); }
-  const shots = [
+  const page = (scene) => [`screenshot-${scene}.png`, HTTP + 'test-listing.html#out=page&scene=' + scene.slice(2), 1920, 1080, 'LISTING (READY|FAIL)', '0', /LISTING READY/];
+  const shots = MS ? ['1-title', '2-solo', '3-battle', '4-party'].map(page) : [
     ['thumbnail-1932x828.png', HTTP + 'test-listing.html#out=thumb', 1932, 828, 'LISTING (READY|FAIL)', '0', /LISTING READY/],
     ['screenshot-1504x741.png', HTTP + 'test-toss.html?net=bc#shot=listing&ins=0,0,0,0', 1504, 741, 'TOSS DONE', '1', /TOSS DONE pass=\d+ fail=0/],
   ];
@@ -39,7 +46,7 @@ const up = () => new Promise((r) => { const q = http.get(HTTP + 'preview.html', 
     const out = r.stdout + r.stderr;
     if (!okRe.test(out) || /PAGE-ERROR|CONSOLE error/.test(out)) { bad++; console.log(`FAIL ${name}\n` + out.split('\n').filter((l) => /FAIL|ERROR|error/.test(l)).slice(0, 8).join('\n')); continue; }
     fs.copyFileSync(path.join(T, tmp), path.join(OUT, name));
-    console.log(`wrote docs/listing/toss/${name} (${w}x${h})`);
+    console.log(`wrote docs/listing/${MS ? 'ms' : 'toss'}/${name} (${w}x${h})`);
   }
   if (srv) srv.close();
   console.log(bad ? `MAKE-LISTING FAIL (${bad})` : 'MAKE-LISTING OK');
