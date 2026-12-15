@@ -13251,14 +13251,30 @@ window.PG = window.PG || {};
     if (o.tint) f = tintOf(f, o.tint, o.tintA || 0.35);
     const dx = Math.round(x + (16 - f.w) / 2), dy = Math.round(y + (16 - f.h));
     if (o.alpha !== undefined) ctx.globalAlpha = o.alpha;
-    let X = dx, Y = dy, w = f.w, h = f.h, sized = false;
-    if (o.scale) { w = Math.round(f.w * o.scale); h = Math.round(f.h * o.scale); X = Math.round(x + 8 - w / 2); Y = Math.round(y + 8 - h / 2); sized = true; }
-    else if (o.sq) { w = Math.round(f.w * (1 + o.sq)); h = Math.round(f.h * (1 - o.sq)); X = Math.round(x + 8 - w / 2); Y = Math.round(y + 16 - h); sized = true; }
-    if (o.outline) { const kx = w / f.w, ky = h / f.h; ctx.drawImage(ringOf(f, flip, o.outline), X - 2 * kx, Y - 2 * ky, w + 4 * kx, h + 4 * ky); }
-    if (sized) ctx.drawImage(flip ? f.m : f.c, X, Y, w, h);
-    else ctx.drawImage(flip ? f.m : f.c, dx, dy);
-    if (o.white) { ctx.globalAlpha = o.white; ctx.drawImage(flip ? f.whm : f.wh, dx, dy); }
+    // squash (o.sq) is pixel-clean: drawSq moves the head part, never resamples the frame
+    const d = !o.scale && o.sq ? sqRows(f.h, o.sq) : 0, s = Math.round(f.h * 0.6);
+    if (o.scale) {
+      const w = Math.round(f.w * o.scale), h = Math.round(f.h * o.scale), X = Math.round(x + 8 - w / 2), Y = Math.round(y + 8 - h / 2);
+      if (o.outline) { const kx = w / f.w, ky = h / f.h; ctx.drawImage(ringOf(f, flip, o.outline), X - 2 * kx, Y - 2 * ky, w + 4 * kx, h + 4 * ky); }
+      ctx.drawImage(flip ? f.m : f.c, X, Y, w, h);
+    } else {
+      if (o.outline) drawSq(ringOf(f, flip, o.outline), dx - 2, dy - 2, s + 2, d);
+      drawSq(flip ? f.m : f.c, dx, dy, s, d);
+    }
+    if (o.white) { ctx.globalAlpha = o.white; drawSq(flip ? f.whm : f.wh, dx, dy, s, d); }
     ctx.globalAlpha = 1;
+  }
+  // a squash amount (+ squashed, - stretched) as whole art rows: half of it, at most 3. (Scaling a 16 px frame to
+  // 21 x 11 on the 256 px canvas dropped or doubled whole art pixels - eyes went missing, outlines broke: 일그러짐.)
+  function sqRows(h, sq) { return Math.max(-3, Math.min(3, Math.round(h * sq * 0.5))); }
+  // img with its rows from s on (the lower body, the feet) where they are and rows 0..s-1 (the head) d px lower
+  // (squashed: they cover the top of the lower part) or -d px higher (stretched: row s fills the gap); no resampling
+  function drawSq(img, X, Y, s, d) {
+    if (!d) { ctx.drawImage(img, X, Y); return; }
+    const W = img.width, H = img.height;
+    ctx.drawImage(img, 0, s, W, H - s, X, Y + s, W, H - s);
+    if (d < 0) ctx.drawImage(img, 0, s, W, 1, X, Y + s + d, W, -d);
+    ctx.drawImage(img, 0, 0, W, s, X, Y + d, W, s);
   }
   function wrapDraw(y, fn) { fn(y); if (y + 16 > PF_BOT) fn(y - PF_H); else if (y < PF_TOP) fn(y + PF_H); }
   // a frame centred on (x + 8, y + 8) at sx x sy of its size (the v4 kit bubbles: the capy's big one, the penguin's
@@ -13844,8 +13860,8 @@ window.PG = window.PG || {};
       ctx.beginPath(); ctx.arc(b.x + dx + 8, b.y + 8, 9, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1; ctx.lineWidth = 1;
     } else if (tint && b.state !== 'pop') {
       // a plain owned bubble (능력 끄기 / no kit look): the owner's ring on top of the tint, as on kit bubbles (drawEnt
-      // squashes about the feet line, so the squished ring's centre moves down with it)
-      const k = o.scale || 1, sx = o.sq ? 1 + o.sq : k, sy = o.sq ? 1 - o.sq : k;
+      // squashes about the feet line, so the squished ring's centre moves down with it; its width stays)
+      const k = o.scale || 1, sx = o.sq ? 1 : k, sy = o.sq ? 1 - sqRows(16, o.sq) / 16 : k;
       ownerRing(b, b.x + 8, o.sq ? b.y + 16 - 8 * sy : b.y + 8, sx, sy, alpha === undefined ? 1 : alpha);
       ctx.globalAlpha = 1;
     }
@@ -15364,6 +15380,7 @@ window.PG = window.PG || {};
 
   // ------------------------------------------------------------------ main loop
   let lastT = 0, acc = 0;
+  const SNAP_DT = [STEP_MS / 2, STEP_MS, STEP_MS * 2];
   function loop(now) {
     if (stopped) return;
     requestAnimationFrame(loop);
@@ -15372,6 +15389,10 @@ window.PG = window.PG || {};
     let dt = now - lastT; lastT = now;
     if (dt > 1000) TRO.awayAt = Date.now(); // (the loop stalled: hidden, suspended, a frozen phone - away, for trophies)
     if (dt > 250) dt = 250; if (dt < 0) dt = 0;
+    // vsync snap: a frame within 1 ms of a half / one / two world frames counts as exactly that. A phone's rAF times
+    // wobble (60 Hz at +-0.9 ms: ~15 frames in 10 s with 0 then 2 world steps), and a steady drift - a floating
+    // bubble - stutters on each
+    for (const s of SNAP_DT) if (Math.abs(dt - s) < 1) { dt = s; break; }
     if (!G.manual) {
       acc += dt; let n = 0;
       while (acc >= STEP_MS && n < 8) { update(); acc -= STEP_MS; n++; }
