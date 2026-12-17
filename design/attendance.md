@@ -5,7 +5,7 @@ store fields (`bd` the last bonus day, `bs` the streak), same Firestore rules (a
 
 | | |
 |---|---|
-| Where | A chip on the title's score line, beside the trophy badge: `출석 +20` (pink) while today's stamp waits, `출석 1일` (quiet) after it. Narrow screens (<= 26em) drop the word 출석 and the league icon so the line never wraps |
+| Where | A chip on the title's score line, beside the trophy badge: `출석 +20` (cream, pink rim) while today's stamp waits, `출석 1일` (quiet) after it. Narrow screens (<= 26em) drop the word 출석 and the league icon so the line never wraps |
 | Opens | Only on a tap. **Never by itself**: the 앱인토스 UX rules refuse a popup or bottom sheet on entry |
 | The card | `#pg-att`, five stamps: 20 / 25 / 30 / 35 / 40 (`COIN.day`; the fifth is "5일부터"), 도장 찍기, 닫기 |
 | Pays | `attClaim` -> `dayBonus(S, today)`, the one place that books the day bonus. `coinGive` calls the same function, so the day's first paid game pays it when the stamp was not taken, and the two can never both pay |

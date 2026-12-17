@@ -222,9 +222,21 @@
     L.mp.leave(); await sleep(600);
     ok('invite: ... leaving it does not join again', !L.mp.session() && N(H).roster.length === 1, [N(L).screen, N(H).roster.length]);
     L.el.remove(); H.mp.leave(); await sleep(300);
-    const M = await frame(6, 'B', 'net=bc&lat=8&jit=4&drop=0&open=zz9q');
-    const said = await until(() => N(M).screen === 'friends' && doc(M, 'pg-friends-err').textContent, 20000);
-    ok('invite: the room is gone -> 친구와 하기 says so, the code filled in', !!said && !M.mp.session() && doc(M, 'pg-code').value === 'ZZ9Q', [said, doc(M, 'pg-code').value]);
+    // the host is in the chat app (its game draws no frames): the guest is let in all the same and stays
+    const H2 = await frame(7, 'A', 'net=bc&lat=8&jit=4&drop=0');
+    await host(H2, 'coop');
+    const c2 = code; H2.w.requestAnimationFrame = () => 0; await sleep(100); const f0 = H2.G.frame;
+    const L2 = await frame(8, 'B', 'net=bc&lat=8&jit=4&drop=0&open=' + c2);
+    await until(() => N(L2).screen === 'room' && N(L2).roster.length === 2, 6000); await sleep(4500);
+    ok('invite: a host in the background (no frames) -> the guest is in and stays in', N(L2).screen === 'room' && N(L2).roster.length === 2 && H2.G.frame === f0, [N(L2).screen, N(L2).roster.length, doc(L2, 'pg-friends-err').textContent, H2.G.frame - f0]);
+    L2.mp.leave(); await sleep(200); H2.mp.leave(); L2.el.remove(); H2.el.remove();
+    // nobody answers: it says it waits for the host, and goes in by itself once the room answers
+    const M = await frame(6, 'B', 'net=bc&lat=8&jit=4&drop=0&open=zz9q'), TXW = '방장을 기다리고 있어요. 방장이 게임으로 돌아오면 바로 들어가요';
+    const said = await until(() => N(M).screen === 'friends' && doc(M, 'pg-friends-err').textContent === TXW, 20000);
+    ok('invite: no answer -> 친구와 하기 says it waits for the host, the code filled in', !!said && !M.mp.session() && doc(M, 'pg-code').value === 'ZZ9Q', [doc(M, 'pg-friends-err').textContent, doc(M, 'pg-code').value]);
+    const late = await H.w.PG.Net.host({ transport: 'bc', code: 'zz9q' });
+    ok('invite: ... the host is back -> in, with no tap', !!(await until(() => !!M.mp.session() && N(M).code === 'zz9q', 20000)), [N(M).screen, doc(M, 'pg-friends-err').textContent]);
+    M.mp.leave(); try { late.leave(); } catch (e) { /* ignore */ } await sleep(200);
     M.el.remove();
   }
   async function relay() {

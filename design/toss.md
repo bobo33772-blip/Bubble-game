@@ -421,7 +421,11 @@ Steps 2 to 5 run in parallel. The engine starts at most about 3 s after `T0`, we
   button hides while the room is full.
 - **In:** `PG_AIT.join` = the code in `Environment.initialURL` (`joinOf`: `?join=`, or the QR test's `queryParams` JSON),
   only `[a-z0-9]{4}`. Boot opens 친구와 하기 with the code filled in, and `aitJoin` joins once, as soon as the game key is
-  there. A full or gone room says so in the panel. Backing out first cancels it.
+  there. A full room says so in the panel. Backing out first cancels it.
+- **The host is usually still in the chat app** when the friend taps. Its game draws no frames there, so the host sends
+  the room list as soon as a guest says hi (`netRoomNow`), not on its next frame: before this the guest read itself missing
+  and left after 2.5 s. A phone that stops the page altogether answers nobody (`timeout` / `not_found`): the guest's panel
+  says it waits for the host and tries again every 5 s for 90 s.
 - An `intoss://` link always opens the **released** version, so links do nothing until this build is live. Before that:
   `intoss-private://appsintoss?_deploymentId=<id>&queryParams=%7B%22join%22%3A%22<code>%22%7D`.
 - Not confirmed by the docs, look at it on a phone: the preview picture when `ogImageUrl` is left out (1200x600 if we

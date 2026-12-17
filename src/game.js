@@ -484,6 +484,7 @@ window.PG = window.PG || {};
     coin2: '연습 경기예요: 같은 토스 계정으로 들어온 친구가 있어요 · 비누 코인 없음',
     count: '친선 경기 · 트로피 없음', countQ: '연습 경기 · 비누 코인 없음', tag: '친선 경기', sum: '친선 경기',
     hint: '‘친구 초대’로 링크를 보내면 친구가 바로 들어와요 (코드로 참여: {0})',
+    wait: '방장을 기다리고 있어요. 방장이 게임으로 돌아오면 바로 들어가요',
     iv: '친구 초대', link: GAME_NAME + ' 같이 해요! 링크를 누르면 바로 들어와요 (방 코드 {0})',
     invite: GAME_NAME + ' 같이 해요! 토스에서 ' + GAME_NAME + ' → 친구와 하기 → 코드로 참여: {0}',
     gift: '처음 선물로 트로피 {0}개를 받았어요! 목욕을 끝까지 할수록 늘어요', day: '오늘 트로피 보너스 {0}/{1}개 · 혼자 하기·같이 하기에서 받아요',
@@ -12796,7 +12797,7 @@ window.PG = window.PG || {};
   // log; back / play: what the bridge was last told; nav: the box kept for 더보기 / X ({0, 0} outside Toss); held: the
   // sound is held for a Toss overlay / the leaderboard (aitHold)
   const AIT = { on: false, br: null, st: 'off', hash: '', at: 0, busy: false, scr: '', back: false, play: false, nav: { w: 0, h: 0 },
-    join: false, sharing: false, syncKey: '', exitAt: 0, exitT: 0, lbNf: false, lbFor: null, lbWarned: false, lbT: 0, retryT: 0, held: false };
+    join: false, joinAt: 0, joinW: 0, sharing: false, syncKey: '', exitAt: 0, exitT: 0, lbNf: false, lbFor: null, lbWarned: false, lbT: 0, retryT: 0, held: false };
   // (Android back at the bare title: false = no listener there, Toss's own back applies; true = the two-press confirm
   // stays on - the QR test decides, design/toss.md 15.6.5)
   const AIT_ROOT_BACK = false;
@@ -12840,10 +12841,21 @@ window.PG = window.PG || {};
   // ---- invite links (design/toss.md 3.1). In: opened by a friend's link, the panel joins its room by itself - once a
   // page, as soon as the game key is there; a full / gone room says so in the panel with the code still filled in.
   // Out: the room's 친구 초대 -> Toss's link and the phone's share sheet; no sheet -> the text is copied as 코드 복사 does
+  const AIT_JOIN_MS = 90000;
   function aitJoin() {
     const c = dom.code ? dom.code.value : ''; AIT.join = false;
     if (NET.screen !== 'friends' || NET.sess || NET.busy || !/^[A-Za-z0-9]{4}$/.test(c)) return;
-    netJoin(c);
+    if (!AIT.joinAt) AIT.joinAt = Date.now();
+    // (the host is often still in the chat app it sent the link with - its phone has put the game to sleep, so nobody
+    // answers: say so and try again every 5 s for 90 s, until it is back, I leave the panel or I do something else here)
+    netJoin(c).then((r) => {
+      if (stopped || !r || r.ok || (r.code !== 'not_found' && r.code !== 'timeout') || Date.now() - AIT.joinAt > AIT_JOIN_MS) return;
+      const mine = () => NET.screen === 'friends' && !NET.sess && !NET.busy && dom.code.value === c && document.activeElement !== dom.code;
+      if (!mine()) return;
+      NET.err = AIT_TX.wait; renderFriends();
+      clearTimeout(AIT.joinW);
+      AIT.joinW = setTimeout(() => { if (!stopped && mine() && NET.err === AIT_TX.wait) aitJoin(); }, 5000);
+    }, () => {});
   }
   function aitInvite() {
     const code = (NET.code || '').toUpperCase(); if (!AIT.on || !code || AIT.sharing) return;
@@ -15917,7 +15929,7 @@ window.PG = window.PG || {};
   }
   function netFriendsBack() {
     netLobbyClose();
-    NET.screen = null; NET.err = ''; AIT.join = false;   // (앱인토스: backed out before the invite link joined - it never joins later)
+    NET.screen = null; NET.err = ''; AIT.join = false; clearTimeout(AIT.joinW);   // (앱인토스: backed out before the invite link joined - it never joins later)
     showOverlay('title');
     setMusic('title');
   }
@@ -16469,7 +16481,7 @@ window.PG = window.PG || {};
       case 'qk': if (pl) hostQuake(pl, m); return;
       default: return;
     }
-    NET.roomDirty = true;
+    NET.roomDirty = true; netRoomNow();
     netAdvertise();
     renderRoom();
   }
@@ -16730,6 +16742,14 @@ window.PG = window.PG || {};
     }
     NET.snapN++; NET.snapBytes = bytes; if (bytes > NET.snapMax) NET.snapMax = bytes;
     if (!NET.sess.setState(st)) NET.snapFail++;
+  }
+  // the waiting room's R right now, not on the next frame: a host whose game is in the background (it is in the chat app,
+  // sending the invite) draws no frames, and net.js would go on repeating the old list - a guest that reads itself
+  // missing from it for 2.5 s leaves (notInGame)
+  function netRoomNow() {
+    if (!NET.sess || NET.role !== 'host' || NET.screen !== 'room') return;
+    NET.roomDirty = false; NET.roomAt = G.frame; NET.R = roomInfo();
+    NET.sess.setState({ v: NET_V, R: NET.R });
   }
   function netFrame() {
     if (!NET.sess) return;

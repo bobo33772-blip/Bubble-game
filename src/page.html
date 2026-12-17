@@ -847,13 +847,13 @@ html, body, #pg-app, #pg-app button, #pg-app input, #pg-app select, #pg-app labe
 @container (max-width: 30em) { .pg-tro-name { display: none; } }
 /* (the badge wraps under the score there: the card scrolls anyway) */
 @container (max-width: 15.5em) { .pg-best { row-gap: 0.1em; } }
-/* 출석 도장 (design/attendance.md): the title's chip beside the trophy badge (pink while today's stamp waits), the card */
+/* 출석 도장 (design/attendance.md): the title's chip beside the trophy badge (cream while today's stamp waits, so the pink coin shows), the card */
 .pg-att-btn { color: var(--cream-dim); background: rgba(255, 158, 196, 0.08); box-shadow: inset 0 0 0 1.5px rgba(255, 158, 196, 0.4); }
 .pg-att-btn[hidden] { display: none; }
 .pg-att-btn:hover { background: rgba(255, 158, 196, 0.2); }
 .pg-att-btn > span { font-size: 0.9em; }
 .pg-att-btn b { color: var(--cream); }
-.pg-att-btn.is-due { color: var(--ink); background: var(--pink); box-shadow: none; }
+.pg-att-btn.is-due { color: var(--ink); background: var(--cream); box-shadow: inset 0 0 0 2px var(--pink); }
 .pg-att-btn.is-due b { color: var(--ink); }
 /* (three things on the line now: the league's name goes first where they would wrap) */
 @container (max-width: 46em) { .pg-title-card .pg-tro-name { display: none; } .pg-title-card .pg-best { column-gap: 0.45em; } }
