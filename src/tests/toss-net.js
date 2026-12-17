@@ -201,6 +201,9 @@
     A2.mp.leave(); await until(() => N(H).roster.length === 1, 4000);
     await join(B); spy(B); await until(() => N(H).roster.length === 2, 4000);
     await party([H, B]);
+    for (const f of [B, H]) { try { f.mp.leave(); } catch (e) { /* ignore */ } }
+    await sleep(300);
+    await invite(H);
     for (const f of [H, B, A2]) { try { f.mp.leave(); } catch (e) { /* ignore */ } }
     await relay();
   }
@@ -209,6 +212,21 @@
   // The same Toss page with ?relay= to serve.js's local relay (tools/ws-relay.js: the real room code behind the real gate)
   // and no ?net=: these frames have no window.Peer at all, so the room can only run on 'ws' - no WebRTC. Its rooms live
   // in the relay's space t; a web page (space w) never finds a Toss code, nor a Toss page a web one
+  // a friend's invite link (design/toss.md 3.1): the page opened with it joins the room by itself; a room that is gone
+  // says so on 친구와 하기 with the code still there
+  async function invite(H) {
+    await host(H, 'coop');
+    const L = await frame(5, 'B', 'net=bc&lat=8&jit=4&drop=0&open=' + code);
+    const inRoom = await until(() => N(L).screen === 'room' && N(L).roster.length === 2 && N(H).roster.length === 2, 8000);
+    ok('invite: opened by the link -> in the host\'s room with no tap and no typing', !!inRoom && !!L.mp.session() && N(L).code === N(H).code, [N(L).screen, N(L).roster.length, N(L).code, code]);
+    L.mp.leave(); await sleep(600);
+    ok('invite: ... leaving it does not join again', !L.mp.session() && N(H).roster.length === 1, [N(L).screen, N(H).roster.length]);
+    L.el.remove(); H.mp.leave(); await sleep(300);
+    const M = await frame(6, 'B', 'net=bc&lat=8&jit=4&drop=0&open=zz9q');
+    const said = await until(() => N(M).screen === 'friends' && doc(M, 'pg-friends-err').textContent, 20000);
+    ok('invite: the room is gone -> 친구와 하기 says so, the code filled in', !!said && !M.mp.session() && doc(M, 'pg-code').value === 'ZZ9Q', [said, doc(M, 'pg-code').value]);
+    M.el.remove();
+  }
   async function relay() {
     const RL = encodeURIComponent('ws://' + location.host + '/ws');
     const admin = () => fetch('/ws-admin/info', { cache: 'no-store' }).then((r) => r.json());

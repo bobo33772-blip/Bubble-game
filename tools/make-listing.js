@@ -1,7 +1,9 @@
 // The 앱인토스 console's listing images, from the game itself -> docs/listing/toss/ (committed; never in a build):
 //   icon-600.png                 앱 로고 600 x 600 PNG: square corners, opaque (tools/make-icons.js --toss)
-//   thumbnail-1932x828.png       썸네일 (게임 앱) 1932 x 828 PNG: a battle | a 거품 축구, close-ups at x7 (src/tests/listing.js)
-//   screenshot-1504x741.png      가로 스크린샷 1504 x 741 PNG: a 4-animal battle in the Toss layout on a landscape phone
+//   thumbnail-1932x828.png       썸네일 (게임 앱) 1932 x 828 PNG: the name, the six animals, monsters in bubbles (src/tests/listing.js)
+//   screenshot-1-boss.png, -2-battle.png, -3-party.png   가로 스크린샷 1504 x 741 PNG: the game's frame beside the mode's name and
+//                                what it is (src/tests/listing.js #out=card), in the order to upload them
+//   screenshot-1504x741.png      the plain one: a 4-animal battle in the Toss layout on a landscape phone
 //                                (test-toss.html #shot=listing - its fit checks run too)
 // --ms: the Microsoft Store listing instead -> docs/listing/ms/ (docs/listing/ms/README.md says where each one goes):
 //   screenshot-1-title.png .. screenshot-4-party.png   데스크톱 스크린샷 1920 x 1080 PNG (the store asks >= 1366 x 768): the
@@ -38,6 +40,7 @@ const up = () => new Promise((r) => { const q = http.get(HTTP + 'preview.html', 
   const page = (scene) => [`screenshot-${scene}.png`, HTTP + 'test-listing.html#out=page&scene=' + scene.slice(2), 1920, 1080, 'LISTING (READY|FAIL)', '0', /LISTING READY/];
   const shots = MS ? ['1-title', '2-solo', '3-battle', '4-party'].map(page) : [
     ['thumbnail-1932x828.png', HTTP + 'test-listing.html#out=thumb', 1932, 828, 'LISTING (READY|FAIL)', '0', /LISTING READY/],
+    ...['1-boss', '2-battle', '3-party'].map((c) => [`screenshot-${c}.png`, HTTP + 'test-listing.html#out=card&scene=' + c.slice(2), 1504, 741, 'LISTING (READY|FAIL)', '0', /LISTING READY/]),
     ['screenshot-1504x741.png', HTTP + 'test-toss.html?net=bc#shot=listing&ins=0,0,0,0', 1504, 741, 'TOSS DONE', '1', /TOSS DONE pass=\d+ fail=0/],
   ];
   for (const [name, url, w, h, done, mobile, okRe] of shots) {

@@ -93,7 +93,9 @@ window.PGFake = (function () {
         subscribeInfoOverlayHidden: (o) => { rec('Game.subscribeInfoOverlayHidden', []); return () => {}; },
       },
       Analytics: { screen: am('Analytics.screen', () => undefined), impression: am('Analytics.impression', () => undefined), click: am('Analytics.click', () => undefined), log: am('Analytics.log', () => undefined) },
-      Environment: { get environment() { if (F.cfg.throwAll) throw new Error('fake: not in Toss'); return cfg.env || 'toss'; } },
+      Environment: { get environment() { if (F.cfg.throwAll) throw new Error('fake: not in Toss'); return cfg.env || 'toss'; },
+        get initialURL() { if (F.cfg.throwAll) throw new Error('fake: not in Toss'); return cfg.url || 'intoss://ppodeuk-bath'; } },
+      Share: { createLink: am('Share.createLink', (o) => 'https://toss.im/_m/fake?to=' + encodeURIComponent(o && o.path)), sendMessage: am('Share.sendMessage', () => undefined) },
       isMinVersionSupported: sm('isMinVersionSupported', () => true),
       onVisibilityChangedByTransparentServiceWeb: (o) => { if (F.cfg.throwAll) throw new Error('fake: not in Toss'); rec('onVisibilityChangedByTransparentServiceWeb', [o && o.options]); return subscribe('show')(o); },
     };
@@ -139,6 +141,7 @@ window.PGFake = (function () {
     if (q.ins) { const a = q.ins.split(',').map((x) => +x || 0); cfg.insets = { left: a[0] || 0, right: a[1] || 0, bottom: a[2] || 0, top: a[3] || 0 }; }
     if (!cfg.boot && !q.shot && !q.k) cfg.lateKey = true;
     if (q.noorient) cfg.noorient = true;
+    if (q.open) cfg.url = 'intoss://ppodeuk-bath?join=' + q.open;   // (opened by a friend's invite link)
     return cfg;
   }
   function start(scripts) {

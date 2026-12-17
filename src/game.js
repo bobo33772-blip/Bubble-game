@@ -483,7 +483,8 @@ window.PG = window.PG || {};
     friendly: '친선 경기예요: 트로피는 늘지도 줄지도 않아요', same: '연습 경기예요: 같은 토스 계정으로 들어온 친구가 있어요',
     coin2: '연습 경기예요: 같은 토스 계정으로 들어온 친구가 있어요 · 비누 코인 없음',
     count: '친선 경기 · 트로피 없음', countQ: '연습 경기 · 비누 코인 없음', tag: '친선 경기', sum: '친선 경기',
-    hint: '친구가 토스에서 ' + GAME_NAME + '을 열고 ‘코드로 참여’에 {0}를 넣으면 돼요',
+    hint: '‘친구 초대’로 링크를 보내면 친구가 바로 들어와요 (코드로 참여: {0})',
+    iv: '친구 초대', link: GAME_NAME + ' 같이 해요! 링크를 누르면 바로 들어와요 (방 코드 {0})',
     invite: GAME_NAME + ' 같이 해요! 토스에서 ' + GAME_NAME + ' → 친구와 하기 → 코드로 참여: {0}',
     gift: '처음 선물로 트로피 {0}개를 받았어요! 목욕을 끝까지 할수록 늘어요', day: '오늘 트로피 보너스 {0}/{1}개 · 혼자 하기·같이 하기에서 받아요',
     lb: '토스 랭킹', lbAria: '토스 게임 랭킹 보기', exit: '한 번 더 누르면 게임을 나가요',
@@ -551,6 +552,10 @@ window.PG = window.PG || {};
     day: [20, 25, 30, 35, 40],                 // the day's first paid game, by streak day (day 5 and on: 40)
     soft: 400,                                 // coins a local day at full rate; then every award is halved (the day bonus never)
   };
+  // 출석 도장 (design/attendance.md): the day bonus above, shown on the title and taken with one tap
+  const ATT_TX = { h: '출석 도장', chip: '출석', go: '도장 찍기', now: '오늘 도장을 찍으면 비누 코인 {0}개!', done: '오늘 출석 완료! 내일 오면 +{0}', got: '비누 코인 {0}개를 받았어요!',
+    rule: '하루 쉬면 1일부터 다시 모아요', day: '{0}일', last: '5일부터', close: '닫기' };
+  const ATT_TEXT = Object.keys(ATT_TX).map((k) => ATT_TX[k]).join(' ') + ' 0123456789+!';
   const RARITY = [{ name: '보통', col: '#c4b99f' }, { name: '고급', col: '#6fd08a' }, { name: '희귀', col: '#c9a8ff' }, { name: '전설', col: '#ffb24a' }];
   // on: the wear verb, off: the take-off verb, done: the bought / worn message, offDone: the taken-off message (a hat is
   // 쓰다, never 입다). 등 holds things worn four ways: its default is a backpack's (메다); a cape, a tube and wings name
@@ -8389,7 +8394,7 @@ window.PG = window.PG || {};
   function troSync() {
     NET.roomDirty = true;
     clKick();                                    // (cloud trophies: the next write of a linked store; inert without the cloud)
-    syncTroBadge(); syncMyTro(); lookOut(); syncShopBtn();
+    syncTroBadge(); syncMyTro(); lookOut(); syncShopBtn(); syncAtt();
     if (NET.screen === 'room' && shownOverlay === 'room') renderRoom();
     if (shownOverlay === 'rec') fillRec();
     if (shownOverlay === 'hub') hubFill();      // (v4 shop: the hub follows at once - a purchase in another tab too)
@@ -9102,6 +9107,14 @@ window.PG = window.PG || {};
   // EVERY coin award goes through here (read-modify-write; the only writer of earned coins - the 뽑기's refunds are
   // drawCommit's, gacha.md 5.5). day: this award may be the day's first paid result (the day
   // bonus). Returns {give, bonus, halved, now, first} or null (a read-only store)
+  // the day bonus, booked on store S once a local day (by the day's first paid game or by the 출석 도장, whichever comes
+  // first): its coins, or 0 (already paid today; a clock set back never pays a second one)
+  function dayBonus(S, today) {
+    if (S.bd >= today) return 0;
+    const st = S.bd === troYesterday(today) ? Math.min(S.bs + 1, COIN.day.length) : 1;
+    S.bd = today; S.bs = st;
+    return COIN.day[st - 1];
+  }
   function coinGive(a, day) {
     if (!TRO.s || TRO.ro) return null;
     return troMut((S) => {
@@ -9111,10 +9124,7 @@ window.PG = window.PG || {};
       const full = clamp(COIN.soft - S.cde, 0, a), half = a - full;
       let give = full + (half > 0 ? Math.max(1, Math.floor(half / 2)) : 0), bonus = 0;
       S.cde = Math.min(99999, S.cde + a);
-      if (day && give > 0 && S.bd < today) {                           // (a clock set back never pays a second bonus)
-        const st = S.bd === troYesterday(today) ? Math.min(S.bs + 1, COIN.day.length) : 1;
-        bonus = COIN.day[st - 1]; S.bd = today; S.bs = st;
-      }
+      if (day && give > 0) bonus = dayBonus(S, today);
       const first = S.ce === 0;
       give = Math.max(0, Math.min(give + bonus, COIN_MAX - coinBal(S)));  // (the balance stops at 99,999)
       S.ce = Math.min(1e9, S.ce + give);
@@ -9751,6 +9761,63 @@ window.PG = window.PG || {};
       b.classList.toggle('is-armed', st.k === 'arm');
       b.dataset.k = st.k;
     }
+  }
+  // ---- 출석 도장 (design/attendance.md): the title's chip (never a popup by itself) opens a card of five stamps; 도장 찍기
+  // pays today's day bonus at once. Not stamped: the day's first paid game pays it, as before - never both (dayBonus)
+  const attOn = () => !!TRO.s && !TRO.mem && !TRO.ro;
+  // {done: paid today, day: the streak day it is (done: today's, else the one a stamp gives), n: its coins, next: tomorrow's}
+  function attState(S) {
+    const today = troToday(), far = S.bd > troTomorrow(today), done = !far && S.bd >= today, top = COIN.day.length;
+    const day = done ? clamp(S.bs, 1, top) : !far && S.bd === troYesterday(today) ? Math.min(S.bs + 1, top) : 1;
+    return { done, day, n: COIN.day[day - 1], next: COIN.day[Math.min(day + 1, top) - 1] };
+  }
+  function attClaim() {
+    if (!attOn()) return null;
+    return troMut((S) => {
+      const today = troToday();
+      if (S.bd > troTomorrow(today)) { S.bd = 0; S.bs = 0; }            // (as coinGive: a bonus day from a wrong clock)
+      const bonus = dayBonus(S, today), give = Math.max(0, Math.min(bonus, COIN_MAX - coinBal(S)));
+      S.ce = Math.min(1e9, S.ce + give);
+      return { give, bonus, now: coinBal(S) };
+    });
+  }
+  function syncAtt() {
+    const b = dom.attBtn; if (!b) return;
+    const on = attOn(); if (b.hidden === on) b.hidden = !on;
+    if (!on) return;
+    const A = attState(TRO.s);
+    b.classList.toggle('is-due', !A.done);
+    setTxt(dom.attN, A.done ? aitFmt(ATT_TX.day, A.day) : '+' + A.n);
+    const aria = A.done ? '출석 ' + A.day + '일째 · 오늘 도장 찍었어요' : '출석 도장 · 오늘 비누 코인 ' + A.n + '개';
+    if (b.getAttribute('aria-label') !== aria) b.setAttribute('aria-label', aria);
+    if (shownOverlay === 'att') fillAtt();
+  }
+  function fillAtt() {
+    const S = TRO.s; if (!S || !dom.att) return;
+    const A = attState(S), top = COIN.day.length, ol = dom.attDays;
+    if (ol && !ol.firstChild) for (let d = 1; d <= top; d++) {
+      const li = h('li'), cv = mk(8, 8); cv.className = 'pg-ic'; cv.setAttribute('aria-hidden', 'true'); troIcon(cv, 'coin');
+      li.append(h('span', 'pg-att-d', d === top ? ATT_TX.last : aitFmt(ATT_TX.day, d)), cv, h('b', '', '+' + COIN.day[d - 1]));
+      ol.appendChild(li);
+    }
+    if (ol) Array.from(ol.children).forEach((li, i) => {
+      const d = i + 1, got = d < A.day || (A.done && d === A.day);
+      li.className = (got ? 'got' : '') + (d === A.day ? ' on' : '');
+      li.setAttribute('aria-label', li.textContent + (got ? ' 받음' : ''));
+      if (d === A.day) li.setAttribute('aria-current', 'true'); else li.removeAttribute('aria-current');
+    });
+    setTxt(dom.attMsg, (dom.att._got ? aitFmt(ATT_TX.got, dom.att._got) + ' ' : '') + aitFmt(A.done ? ATT_TX.done : ATT_TX.now, A.done ? A.next : A.n));
+    if (dom.attGo) dom.attGo.hidden = A.done;
+  }
+  function openAtt() { if (!attOn() || G.mode !== 'title') return; firstGesture(); dom.att._got = 0; fillAtt(); showOverlay('att'); }
+  function closeAtt() { dom.att._got = 0; showOverlay('title'); try { if (dom.attBtn) dom.attBtn.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+  function attGo() {
+    firstGesture();
+    const r = attClaim(); if (!r || !r.bonus) { fillAtt(); return; }
+    dom.att._got = r.give; fillAtt();
+    const li = dom.attDays ? dom.attDays.querySelector('.on') : null; if (li) { void li.offsetWidth; li.classList.add('is-stamp'); }
+    troSfx('coin');
+    try { if (dom.attClose && !touchMode) dom.attClose.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
   }
   // 마이페이지's note (9.4, the first that applies): storage that keeps nothing; the starter not worn yet (nothing else
   // owned); the day bonus still to come today (+ what it pays); else the streak and tomorrow's bonus. A second line on
@@ -12729,7 +12796,7 @@ window.PG = window.PG || {};
   // log; back / play: what the bridge was last told; nav: the box kept for 더보기 / X ({0, 0} outside Toss); held: the
   // sound is held for a Toss overlay / the leaderboard (aitHold)
   const AIT = { on: false, br: null, st: 'off', hash: '', at: 0, busy: false, scr: '', back: false, play: false, nav: { w: 0, h: 0 },
-    syncKey: '', exitAt: 0, exitT: 0, lbNf: false, lbFor: null, lbWarned: false, lbT: 0, retryT: 0, held: false };
+    join: false, sharing: false, syncKey: '', exitAt: 0, exitT: 0, lbNf: false, lbFor: null, lbWarned: false, lbT: 0, retryT: 0, held: false };
   // (Android back at the bare title: false = no listener there, Toss's own back applies; true = the two-press confirm
   // stays on - the QR test decides, design/toss.md 15.6.5)
   const AIT_ROOT_BACK = false;
@@ -12768,6 +12835,27 @@ window.PG = window.PG || {};
     clearTimeout(AIT.retryT);
     const left = AIT.at + 5000 - Date.now();
     if (AIT.st === 'err' && left > 0) AIT.retryT = setTimeout(() => { if (!stopped) aitGatePaint(); }, left + 30);
+    if (AIT.join && AIT.st === 'ok') aitJoin();
+  }
+  // ---- invite links (design/toss.md 3.1). In: opened by a friend's link, the panel joins its room by itself - once a
+  // page, as soon as the game key is there; a full / gone room says so in the panel with the code still filled in.
+  // Out: the room's 친구 초대 -> Toss's link and the phone's share sheet; no sheet -> the text is copied as 코드 복사 does
+  function aitJoin() {
+    const c = dom.code ? dom.code.value : ''; AIT.join = false;
+    if (NET.screen !== 'friends' || NET.sess || NET.busy || !/^[A-Za-z0-9]{4}$/.test(c)) return;
+    netJoin(c);
+  }
+  function aitInvite() {
+    const code = (NET.code || '').toUpperCase(); if (!AIT.on || !code || AIT.sharing) return;
+    if (typeof AIT.br.share !== 'function') { copyCode(); return; }
+    const text = aitFmt(AIT_TX.link, code);
+    AIT.sharing = true; if (dom.aitIv) dom.aitIv.setAttribute('aria-busy', 'true');
+    let p = null; try { p = AIT.br.share(code, text); } catch (e) { p = null; }
+    Promise.resolve(p).then((r) => r, () => null).then((r) => {
+      AIT.sharing = false; if (dom.aitIv) dom.aitIv.removeAttribute('aria-busy');
+      if (stopped || (r && r.ok) || NET.screen !== 'room') return;
+      copyCode(r && r.link ? text + '\n' + r.link : '');
+    });
   }
   // ---- the gate card (4.2): the cloud card's classes and place, no login button ever; a retry only after 'err'
   function aitGateBuild() {
@@ -12885,6 +12973,7 @@ window.PG = window.PG || {};
     if (ov === 'room') { netLeave(''); return; }
     if (ov === 'hub') { if (HUB.draw.anim) drawSkip(); else closeHub(); return; }
     if (ov === 'rec') { closeRec(); return; }
+    if (ov === 'att') { closeAtt(); return; }
     if (ov === 'pal') { palClose(); return; }
     if (G.menuOpen || G.mode === 'paused') { resumeGame(); return; }
     if (AIT_PLAY.includes(G.mode)) { pauseGame(); return; }
@@ -12908,7 +12997,7 @@ window.PG = window.PG || {};
   // ---- analytics (12): one screen log per overlay change, the log name only
   function aitScreen(name) {
     if (!AIT.on || !AIT.br) return;
-    const n = name === null ? (G.attract ? '' : G.party ? 'party' : G.gameMode) : ['title', 'friends', 'room', 'hub', 'rec', 'over', 'ending', 'podium'].includes(name) ? name : '';
+    const n = name === null ? (G.attract ? '' : G.party ? 'party' : G.gameMode) : ['title', 'friends', 'room', 'hub', 'rec', 'att', 'over', 'ending', 'podium'].includes(name) ? name : '';
     if (!n || n === AIT.scr) return;
     AIT.scr = n;
     try { AIT.br.screen(n); } catch (e) { /* ignore */ }
@@ -12917,6 +13006,8 @@ window.PG = window.PG || {};
   function aitSetupDOM() {
     if (!AIT.on) return;
     for (const ev of ['pointerdown', 'keydown']) listen(window, ev, aitWake, true);
+    const cp = $('pg-copy');
+    if (cp && !$('pg-ait-iv')) { const b = h('button', 'pg-btn pg-small', AIT_TX.iv); b.type = 'button'; b.id = 'pg-ait-iv'; cp.parentNode.insertBefore(b, cp); dom.aitIv = b; listen(b, 'click', (e) => { e.preventDefault(); firstGesture(); aitInvite(); }); }
     if (dom.screen && !$('pg-ait-toast')) { const t = h('p', 'pg-ait-toast'); t.id = 'pg-ait-toast'; t.setAttribute('role', 'status'); t.setAttribute('aria-live', 'polite'); t.hidden = true; dom.screen.appendChild(t); }
     try { for (const q of ['.pg-fw-body', '.pg-fw-sign']) { const fw = document.querySelector('#pg-fontwarm ' + q); if (fw) fw.textContent += ' ' + AIT_TEXT; } } catch (e) { /* ignore */ }
   }
@@ -14491,7 +14582,7 @@ window.PG = window.PG || {};
     if (prev === 'pal' && name !== 'pal') PAL.open = false;   // (친구 순위: the panel is closed)
     if (IV.cur || IV.list.length || IV.demo) ivShow();       // (친구 초대: the banner is for the menus only)
     if (name === 'title' && dom.titleHi) dom.titleHi.textContent = G.hiscore.toLocaleString('ko-KR');
-    if (name === 'title') { syncPicker(); troStale(); syncTroBadge(); syncShopBtn(); }
+    if (name === 'title') { syncPicker(); troStale(); syncTroBadge(); syncAtt(); syncShopBtn(); }
     if (name === 'title' || name === 'over' || name === 'ending') palKick();   // (친구 순위: the card follows the nick, look, animal, league, bests)
     if (name === 'rec') fillRec();
     if (name === 'login') lgUI();
@@ -14549,7 +14640,7 @@ window.PG = window.PG || {};
     partyLiveTick();
   }
   // ---- v3 DOM: the animal picker (title), co-op results, the podium card, name tags and word pops
-  const OVERLAYS = ['title', 'pause', 'over', 'ending', 'podium', 'friends', 'room', 'rec', 'hub', 'login', 'pal', 'party'];
+  const OVERLAYS = ['title', 'pause', 'over', 'ending', 'podium', 'friends', 'room', 'rec', 'hub', 'login', 'pal', 'party', 'att'];
   // (lk: a worn set - a portrait_ bust wears its 머리 / 얼굴 / 목 (lookPortrait, shop.md 6.8); tw: the seat whose twin
   // colour the bust takes, distinction §2.10 - recoloured first, then the items are drawn on it)
   function portraitCanvas(c, name, size, lk, tw) {
@@ -14893,6 +14984,7 @@ window.PG = window.PG || {};
   function primaryAction() {
     if (shownOverlay === 'hub' || shownOverlay === 'login' || shownOverlay === 'pal') return;   // (the 상점 / 마이페이지 / the login screen / 친구 순위: nothing starts a game behind it)
     if (shownOverlay === 'rec') { closeRec(); return; } // (내 기록 over the title: never a solo start)
+    if (shownOverlay === 'att') return;                  // (출석 도장 over the title: its own buttons only)
     if (G.menuOpen) { resumeGame(); return; }
     // online: only the host picks what comes next (guests wait on the result screens; a guest's card press is its 준비)
     if (G.online && G.role === 'guest') { if (G.mode === 'card') partyReadyMe(); return; }
@@ -14951,6 +15043,14 @@ window.PG = window.PG || {};
       if (onButton && (code === 'Enter' || code === 'NumpadEnter' || code === 'Space')) { if (e.repeat) e.preventDefault(); return; }
       if (code === 'KeyM') { if (!e.repeat) toggleMute(); return; }
       if (lgArrow(code) || KEYMAP[code] || code === 'Enter' || code === 'NumpadEnter' || code === 'Escape' || code === 'KeyP') e.preventDefault();
+      return;
+    }
+    // 출석 도장 over the title: Escape closes it, Enter / Space press the focused button (nothing starts behind it)
+    if (shownOverlay === 'att') {
+      if (onButton && (code === 'Enter' || code === 'NumpadEnter' || code === 'Space')) { if (e.repeat) e.preventDefault(); return; }
+      if (code === 'Escape') { e.preventDefault(); if (!e.repeat) closeAtt(); }
+      else if (code === 'KeyM') { if (!e.repeat) toggleMute(); }
+      else if (KEYMAP[code] || code === 'KeyP' || code === 'Enter' || code === 'NumpadEnter') e.preventDefault();
       return;
     }
     // 내 기록 over the title: Escape / Enter / jump / shoot close it (never a solo start, a pause or an animal pick)
@@ -15144,13 +15244,16 @@ window.PG = window.PG || {};
     dom.tags = layer('pg-tags'); dom.words = layer('pg-words');
     // warm the Korean web-font slices for round names too (banners / game-over card show them later)
     try { const fw = document.querySelector('#pg-fontwarm .pg-fw-sign'); if (fw) fw.textContent += ' ' + GAME_NAME + ' ' + LEVELS.map((l) => l.name).join(' ') + ' ' + BOSS_TEXT; } catch (e) { /* ignore */ }
-    try { const fb = document.querySelector('#pg-fontwarm .pg-fw-body'); if (fb) fb.textContent += ' ' + BOSS_TEXT + ' ' + V3_TEXT + ' ' + TRO_TEXT + ' ' + PARTY_TEXT + ' ' + SHOP_TEXT + ' ' + GACHA_TEXT; } catch (e) { /* ignore */ }
-    try { const fs2 = document.querySelector('#pg-fontwarm .pg-fw-sign'); if (fs2) fs2.textContent += ' ' + V3_TEXT + ' ' + TRO_TEXT + ' ' + PARTY_TEXT + ' ' + SHOP_TEXT + ' ' + GACHA_TEXT; } catch (e) { /* ignore */ }
+    try { const fb = document.querySelector('#pg-fontwarm .pg-fw-body'); if (fb) fb.textContent += ' ' + BOSS_TEXT + ' ' + V3_TEXT + ' ' + TRO_TEXT + ' ' + PARTY_TEXT + ' ' + SHOP_TEXT + ' ' + GACHA_TEXT + ' ' + ATT_TEXT; } catch (e) { /* ignore */ }
+    try { const fs2 = document.querySelector('#pg-fontwarm .pg-fw-sign'); if (fs2) fs2.textContent += ' ' + V3_TEXT + ' ' + TRO_TEXT + ' ' + PARTY_TEXT + ' ' + SHOP_TEXT + ' ' + GACHA_TEXT + ' ' + ATT_TEXT; } catch (e) { /* ignore */ }
     paintCups(document); paintCoins(document);
     const click = (id, fn) => { const el = $(id); if (el) listen(el, 'click', (e) => { e.preventDefault(); fn(); if (el.closest('#pg-head')) el.blur(); }); };
     click('pg-start', startGame);
     click('pg-friends-btn', openFriends);
     click('pg-rec-close', closeRec);
+    dom.att = $('pg-att'); dom.attBtn = $('pg-att-btn'); dom.attN = $('pg-att-n'); dom.attDays = $('pg-att-days'); dom.attMsg = $('pg-att-msg'); dom.attGo = $('pg-att-go'); dom.attClose = $('pg-att-close');
+    troIcon($('pg-att-ic'), 'coin'); setTxt($('pg-att-rule'), ATT_TX.rule);
+    click('pg-att-btn', openAtt); click('pg-att-go', attGo); click('pg-att-close', closeAtt);
     click('pg-cloud-btn', () => { if (dom.cloudBtn.getAttribute('aria-disabled') !== 'true') clClick(); });
     // (한 판 더 after a staked result waits for every guest's new count and for everyone to still cover the stake)
     click('pg-podium-again', () => { if (!troCanRematch()) return; firstGesture(); netAgain(rematch); });
@@ -15814,7 +15917,7 @@ window.PG = window.PG || {};
   }
   function netFriendsBack() {
     netLobbyClose();
-    NET.screen = null; NET.err = '';
+    NET.screen = null; NET.err = ''; AIT.join = false;   // (앱인토스: backed out before the invite link joined - it never joins later)
     showOverlay('title');
     setMusic('title');
   }
@@ -17218,14 +17321,15 @@ window.PG = window.PG || {};
     dom.pauseSub = $('pg-pause-sub'); dom.podiumRoom = $('pg-podium-room'); dom.roomSum = $('pg-room-sum');
     dom.roomHint = $('pg-room-hint'); dom.roomRules = $('pg-room-rules');
     // a shared invite link (?join=CODE on the standalone page): 친구와 하기 opens with the code filled in
-    let jc = null; try { jc = new URLSearchParams(location.search).get('join'); } catch (e) { jc = null; }
-    if (jc && /^[a-z0-9]{4}$/i.test(jc) && dom.code) { dom.code.value = jc.toUpperCase(); NET.joinLink = true; }
+    // (앱인토스: the code from the link Toss opened the mini-app with; it joins by itself, aitJoin)
+    let jc = null; try { jc = (AIT.on && AIT.br.join) || new URLSearchParams(location.search).get('join'); } catch (e) { jc = null; }
+    if (jc && /^[a-z0-9]{4}$/i.test(jc) && dom.code) { dom.code.value = jc.toUpperCase(); NET.joinLink = true; AIT.join = AIT.on; }
     click('pg-friends-back', netFriendsBack);
     click('pg-host', () => { firstGesture(); netHost(); });
     click('pg-go', () => { firstGesture(); netStart(false); });
     click('pg-ready', () => { firstGesture(); netReady(); });
     click('pg-room-leave', () => netLeave(''));
-    click('pg-copy', copyCode);
+    click('pg-copy', () => copyCode());
     const form = $('pg-join-form');
     if (form) listen(form, 'submit', (e) => { e.preventDefault(); firstGesture(); netJoin(dom.code ? dom.code.value : ''); });
     if (dom.code) listen(dom.code, 'input', () => { const v = dom.code.value.replace(/[^a-zA-Z0-9]/g, '').slice(0, 4).toUpperCase(); if (v !== dom.code.value) dom.code.value = v; });
@@ -17569,6 +17673,7 @@ window.PG = window.PG || {};
         let rt = null; try { rt = NET.sess ? NET.sess.stats().rttMs : null; } catch (e) { rt = null; }
         hint = (hint ? hint + ' · ' : '') + (str || '-') + ' ' + (typeof rt === 'number' ? rt + 'ms' : '-');
       }
+      if (dom.aitIv) dom.aitIv.hidden = NET.roster.length >= MAX_PLAYERS;   // (a full room: nobody to invite)
       if (dom.roomHint.textContent !== hint) dom.roomHint.textContent = hint;
       dom.roomHint.hidden = !hint;
     }
@@ -17641,9 +17746,9 @@ window.PG = window.PG || {};
     }
     return t;
   }
-  function copyCode() {
+  function copyCode(say) {
     const code = (NET.code || '').toUpperCase(); if (!code) return;
-    const text = inviteText();
+    const text = typeof say === 'string' && say ? say : inviteText();
     const done = (ok, label) => {
       NET.copyFail = !ok;
       if (dom.copyBtn) dom.copyBtn.textContent = ok ? label || '복사했어요!' : '코드 복사';
@@ -18421,6 +18526,8 @@ window.PG = window.PG || {};
       pageLoad() { HUB.nudged = false; return api.hub(); },
       subj: (c) => aniSubj(c), topFit() { hubTopFit(); return api.hub(); },   // (looks-per-animal.md 8 / 4.0)
       give: (n, day) => coinGive(n, !!day),                         // the real path: soft cap, day bonus
+      // (출석 도장) its state, the stamp itself, the card
+      att: () => Object.assign({ on: attOn(), shown: shownOverlay === 'att' }, TRO.s ? attState(TRO.s) : {}), stamp: () => attClaim(), openAtt() { openAtt(); return api.att(); },
       // merge into the store (clamped by troParse) and save
       set(o) { troMut((S) => { const m = troParse(JSON.stringify(Object.assign({}, S, o || {}, { v: TRO_V }))); if (m && m !== 'newer') Object.assign(S, m); }); return api.state(); },
       buy: (id, c) => shopBuy(id, c), wear: (slot, id, c) => lookSet(slot, id || null, c),   // (c: the animal, default my pick)

@@ -331,7 +331,7 @@ const LIST = [
   V('toss-net', HTTP + 'test-toss-net.html', 'rt420000', doneZero('TOSSNET'), { done: 'TOSSNET DONE', w: 1200, h: 900 }),
   ...(() => {
     const SIZES = [[640, 360, [0, 0, 0, 0]], [667, 375, [0, 0, 0, 0]], [844, 390, [47, 47, 21, 0]], [932, 430, [59, 59, 21, 0]], [915, 412, [0, 0, 0, 24]], [1180, 820, [0, 0, 20, 0]]];
-    const ALL = ['title', 'play', 'room', 'rec'], TWO = ['pause', 'gate-wait', 'gate-err', 'friends', 'count', 'podium', 'over', 'hub'];
+    const ALL = ['title', 'play', 'room', 'rec'], TWO = ['att', 'pause', 'gate-wait', 'gate-err', 'friends', 'count', 'podium', 'over', 'hub'];
     const job = (sc, w, h, ins) => V(`toss-fit-${sc}-${w}`, HTTP + `test-toss.html?net=bc#shot=${sc}&ins=${ins.join(',')}`, 30000, doneZero('TOSS'), {
       shot: `toss-fit-${sc}-${w}x${h}.png`, w, h, runner: 'cdp', mobile: true, done: 'TOSS DONE', env: { PG_CDP_INSETS: JSON.stringify({ left: ins[0], right: ins[1], bottom: ins[2], top: ins[3] }) } });
     return ALL.flatMap((sc) => SIZES.map(([w, h, ins]) => job(sc, w, h, ins)))

@@ -227,6 +227,10 @@
 
   // ================================================================== the bridge's key (unit level, fake SDKs)
   async function keyUnit() {
+    const J = PG.Ait.joinOf, enc = encodeURIComponent;
+    ok('link: the room code of a share link / with other parameters / the QR test\'s queryParams', J('intoss://ppodeuk-bath?join=ab3d') === 'ab3d' && J('intoss://ppodeuk-bath/?referrer=x&join=AB3D#a') === 'ab3d' &&
+      J('intoss-private://appsintoss?_deploymentId=0198c000-68c3&queryParams=' + enc('{"join":"ab3d"}')) === 'ab3d');
+    ok('link: anything else is no code', ['', 'intoss://ppodeuk-bath', 'intoss://ppodeuk-bath?join=', 'intoss://ppodeuk-bath?join=abcde', 'intoss://ppodeuk-bath?join=<b>1', 'intoss://x?queryParams=%7B', 'intoss://x?queryParams=' + enc('{"join":5}'), null, 7].every((u) => J(u) === ''));
     const mk = (cfg) => { const FN = PGFake.make(cfg); return { FN, br: AIT.make(FN.sdk) }; };
     let { FN, br } = mk();
     FN.on('getUserKeyForGame', { v: undefined });
@@ -348,7 +352,15 @@
     ok('T4 room: the rules say 친선 경기예요: 트로피는 늘지도 줄지도 않아요 (one trophy line), then the coin and battle lines', rules[0] === TX.friendly && !rules.some((l) => /트로피 경기|1등|견습|보너스 \+/.test(l)) && rules.length >= 3, rules);
     ok('T4 room: no stake badge, no 트로피 부족 / 안 걸고 marks', !vis($('pg-room-bet')) && !/트로피 부족|안 걸고/.test($('pg-room').textContent.replace(/[\s\S]*?<\/?.*?>/g, '')), $('pg-room-bet') && $('pg-room-bet').hidden);
     noStake('T4 room (battle)'); noGoogle('T4 room');
-    ok('T4 room: the hint names the code only (no link)', NET ? true : true);
+    // 친구 초대 (design/toss.md 3.1): the button beside 코드 복사; a tap -> Toss's link to this room, then the share sheet
+    const iv = $('pg-ait-iv'), l0 = calls('Share.createLink'), m0 = calls('Share.sendMessage'), C = code.toUpperCase();
+    ok('T4 invite: the room has 친구 초대', !!iv && vis(iv) && iv.textContent === '친구 초대', iv && iv.textContent);
+    iv.click(); iv.click(); await until(() => calls('Share.sendMessage') > m0, 1500);
+    const pth = (F.calls('Share.createLink').slice(-1)[0] || [0, [{}]])[1][0].path, msg = (F.calls('Share.sendMessage').slice(-1)[0] || [0, [{}]])[1][0].message || '';
+    ok('T4 invite: one link (a double tap makes no second) to intoss://ppodeuk-bath?join=<code>', calls('Share.createLink') === l0 + 1 && pth === 'intoss://ppodeuk-bath?join=' + code.toLowerCase(), pth);
+    ok('T4 invite: the sheet has the line, the code and the https link - no nick, no key', calls('Share.sendMessage') === m0 + 1 && msg.indexOf(TX.link.replace('{0}', C) + '\nhttps://') === 0 && !msg.includes('토끼') && !msg.includes(HASH), msg);
+    F.on('Share.createLink', { v: () => { throw new Error('old app'); } }); iv.click(); await sleep(200);
+    ok('T4 invite: no link (an old Toss app) -> no sheet; the code text is copied instead (or the code selected)', calls('Share.sendMessage') === m0 + 1 && !iv.hasAttribute('aria-busy'));
     // the party room's rules: AIT_TX.friendly instead of 트로피는 걸지 않아요; the same account twice: AIT_TX.coin2
     MP.setOpts({ mode: 'party' }); await sleep(80);
     const pr = [...$('pg-room-rules').querySelectorAll('li')].map((l) => l.textContent);
@@ -475,6 +487,17 @@
     const hubOn = MP.state().overlay === 'hub';
     F.fire('backEvent'); await sleep(60);
     ok('T6 back (hub): closeHub -> the title', hubOn && MP.state().overlay === 'title', [hubOn, MP.state().overlay]);
+    // 출석 도장: never by itself; the chip opens it, the stamp pays today's bonus once, back closes it
+    TR.today(20261001); D.shop.set({ bd: 0, bs: 0 }); D.toTitle(); await sleep(30);
+    const ab = $('pg-att-btn'), due = ab.textContent, b0 = D.shop.state().co;
+    ok('T6 att: the title shows the chip 출석+20 (due), the card is closed', vis(ab) && due === '출석+20' && ab.classList.contains('is-due') && !vis($('pg-att')), due);
+    click('pg-att-btn'); await sleep(60);
+    ok('T6 att: the card: five days, today marked, 도장 찍기', MP.state().overlay === 'att' && $('pg-att-days').children.length === 5 && $('pg-att-days').children[0].classList.contains('on') && vis($('pg-att-go')) && /20개/.test($('pg-att-msg').textContent), $('pg-att-msg').textContent);
+    click('pg-att-go'); await sleep(40);
+    ok('T6 att: 도장 찍기 -> +20 at once, the button gone, tomorrow named', D.shop.state().co === b0 + 20 && !vis($('pg-att-go')) && $('pg-att-msg').textContent === '비누 코인 20개를 받았어요! 오늘 출석 완료! 내일 오면 +25' && $('pg-att-days').children[0].classList.contains('got'), [D.shop.state().co - b0, $('pg-att-msg').textContent]);
+    F.fire('backEvent'); await sleep(60);
+    ok('T6 back (att): the title again; the chip says 출석1일, no longer due', MP.state().overlay === 'title' && ab.textContent === '출석1일' && !ab.classList.contains('is-due'), ab.textContent);
+    TR.today(null);
     // 내 기록
     TR.openRec(); await sleep(30);
     F.fire('backEvent'); await sleep(30);
@@ -607,6 +630,7 @@
       } else if (scene === 'over') { click('pg-start'); await sleep(100); G.lives = 1; D.hitPlayer(0); D.step(120); await sleep(800); }
       else if (scene === 'hub') { click('pg-shop-btn'); await sleep(300); }
       else if (scene === 'rec') { localStorage.setItem('ppogeul-ait-lb', '{"ok":1200,"p":0}'); TR.openRec(); await sleep(300); }
+      else if (scene === 'att') { D.toTitle(); D.shop.set({ bd: D.shop.dayAdd(TR.state().today || +new Date().toLocaleDateString('sv').replace(/-/g, ''), -1), bs: 2 }); click('pg-att-btn'); await sleep(300); }
       else if (scene === 'rot') { await sleep(300); }
       else if (scene === 'listing') {
         // (the console's 가로 스크린샷, tools/make-listing.js: a 4-animal battle - the cat in the penguin's bubble, the duck
@@ -633,11 +657,11 @@
         if (r.bottom <= 0 || r.top >= vh) continue;        // (scrolled out of a panel)
         const clip = el.closest('.pg-panel, .pg-ov, .pg-card'); if (clip && clip.scrollHeight > clip.clientHeight + 2) { const cr = rectOf(clip); if (r.top < cr.top - 1 || r.bottom > cr.bottom + 1) continue; }
         // (the stick zone is the whole empty column, edge to edge: a touch area - the stick itself is drawn inside the
-        // Safe Area; the title's trophy badge is a slim line with a taller tap area of its own, page.html .pg-tro)
+        // Safe Area; the title's trophy badge and 출석 chip are slim lines with a taller tap area of their own, page.html .pg-tro)
         if (el.id === 'pg-stick-zone') continue;
         if (over(r, cap)) say('a control under the 더보기 / X box', el, r);
         if (r.left < I.left - 1 || r.right > vw - I.right + 1) say('a control outside the Safe Area', el, r);
-        if (el.id !== 'pg-tro' && !el.closest('.pg-seg, .pg-pick, #pg-room-players, .pg-hub') && (r.width < 32 || r.height < 32) && el.tagName === 'BUTTON') say('a button under 32 px', el, r);
+        if (!el.classList.contains('pg-tro') && !el.closest('.pg-seg, .pg-pick, #pg-room-players, .pg-hub') && (r.width < 32 || r.height < 32) && el.tagName === 'BUTTON') say('a button under 32 px', el, r);
       }
       const scr = $('pg-screen');
       if (scr && vis(scr) && ['play', 'pause', 'title', 'over', 'count'].includes(scene)) {

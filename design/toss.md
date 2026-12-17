@@ -48,7 +48,7 @@ settles. Those items are listed again in 15.6 as things the QR test must answer.
 | Analytics | No `init` export exists in 3.9.0. "Analytics init" is the bridge's first `Analytics.screen({log_name:'title'})`, and then one screen log per overlay change, with no personal data (12). |
 | Eval scanner | Today the five engine files contain 0 `eval(`, 0 `new Function` and 0 string timers, and so do the published files of every library the bundle pulls in (the SDK 3.9.0 and its bridge, valibot, semver, PeerJS 1.5.4 and its four dependencies: pre-scan of 2026-10-27, 13). `tools/check-toss.js` (**new**) scans the built `dist/` for a list of banned patterns and for every external host; any match fails the build. |
 | Rooms | The Toss build has its **own room space** on both transports, so Toss rooms and web rooms never meet: the relay's space `t` (the Worker lets only the two Toss origins in there) and the PeerJS id prefix `ppodeuk-t-`. The web deploy has stakes and Google accounts, Toss has friendly matches and game keys. Joining is by code only (neither transport has an 열린 방 lobby). 코드 복사 copies the code and a how-to line, never a URL (3). |
-| Out of scope | Toss login (`appLogin`, needs 사업자 + a server + mTLS), IAP, ads, Toss share links (`getTossShareLink` only works after launch), haptics, cloud saves, 친구 순위 and invites, the GRAC rating, the console listing and review (17). |
+| Out of scope | Toss login (`appLogin`, needs 사업자 + a server + mTLS), IAP, ads, haptics, cloud saves, 친구 순위 and invites, the GRAC rating, the console listing and review (17). |
 
 ---
 
@@ -114,6 +114,9 @@ Confirmed (docs or the 3.9.0 type file):
   (a field of its own, apart from the genre category; the docs' answer to that question). For a dark game the docs'
   own example is `navigationBar: { theme: 'dark', transparentBackground: true, withTitle: false }`.
 - Live origin `https://ppodeuk-bath.apps.tossmini.com`, QR test origin `https://ppodeuk-bath.private-apps.tossmini.com`.
+  The SDK 3.x docs and CLI name `https://ppodeuk-bath.web.tossmini.com` / `https://ppodeuk-bath.private-web.tossmini.com` instead (2026-12-17).
+  The 12-15 QR test (room JEAF) ran on an `apps` one: its room was in the relay's space `t`, which admitted only those.
+  `cloudflare/wrangler.toml` now lists all four, as a safety net (needs the owner's `npx wrangler deploy`).
   Web storage is per origin, so test data never carries over to live. HTTPS-only and `wss://`-only. No iframes. No
   links that leave the Toss domain (`location.replace`, nested WebViews). No `eval` (the scanner also catches it inside
   third-party libraries). No install prompts. Only Toss login may be used, and Google login is explicitly refused.
@@ -368,8 +371,8 @@ Steps 2 to 5 run in parallel. The engine starts at most about 3 s after `T0`, we
   (`PG_RELAY_URL` / `relay.config.json`), else `TOSS_RELAY` in `build.js` = the owner's Worker
   `https://ppodeuk-relay.ppodeuk.workers.dev` (not a secret; the Toss build runs on the owner's PC, where neither is
   set). `net.js` asks for the space `t` itself whenever `window.PG_AIT` is set, whatever the line says, and the
-  Worker lets only `https://ppodeuk-bath.apps.tossmini.com` and `https://ppodeuk-bath.private-apps.tossmini.com` into
-  `t` (`cloudflare/wrangler.toml` `ORIGINS`), so a Toss code never opens a web room and a web code never a Toss one.
+  Worker lets only the mini-app's own origins (`ppodeuk-bath.` + `apps` / `private-apps` / `web` / `private-web`
+  `.tossmini.com`) into `t` (`cloudflare/wrangler.toml` `ORIGINS`), so a Toss code never opens a web room and a web code never a Toss one.
   The relay is a WebSocket on 443 (`wss://`): no WebRTC, no TURN. PeerJS stays behind it (`ppodeuk-t-` ids) with
   its own default ICE servers; `turn.config.json` is the deploy's only and never reaches the Toss page (checked).
 - **Fonts**: `@fontsource/black-han-sans` and `@fontsource/gowun-dodum` (2.3). `setupDOM`'s `#pg-fontcss` media
@@ -400,8 +403,9 @@ Steps 2 to 5 run in parallel. The engine starts at most about 3 s after `T0`, we
 | 손님은 온라인 불가 (the Google gate) | with config | **game-key gate** | 4.2 |
 | Cloud saves, 친구 순위, 친구 초대 | with config | off | no `PG_CLOUD` (section 6) |
 | 트로피 걸기, place points, +5, holds, results | battle rooms | off: 친선 경기 | section 5 |
-| Room hint (`NET.tr === 'peer'`) | `친구에게 이 게임 링크와 방 코드 C를 보내 주세요 (코드 복사에 링크도 담겨요)` | `친구가 토스에서 뽀득뽀득 목욕탕을 열고 ‘코드로 참여’에 C를 넣으면 돼요` | `renderRoom`, `AIT_TX.hint` |
+| Room hint (`NET.tr === 'peer'`) | `친구에게 이 게임 링크와 방 코드 C를 보내 주세요 (코드 복사에 링크도 담겨요)` | `‘친구 초대’로 링크를 보내면 친구가 바로 들어와요 (코드로 참여: C)` | `renderRoom`, `AIT_TX.hint` |
 | `inviteText()` (코드 복사 / share sheet) | code + `location.href?join=` | `뽀득뽀득 목욕탕 같이 해요! 토스에서 뽀득뽀득 목욕탕 → 친구와 하기 → 코드로 참여: C` (no URL) | `AIT.on` branch first in `inviteText` |
+| 친구 초대 in a room | the friends list (cloud) | `#pg-ait-iv` beside 코드 복사: Toss's share link + the phone's share sheet | 3.1 |
 | PeerJS id prefix | `ppodeuk-` | `ppodeuk-t-` | `net.js` (14) |
 | Relay room space (built, 20.1) | `w` (a PR preview `p`) | `t` (the Worker admits only the Toss origins) | `net.js` `relayInfo`, `build.js` `tossRelayTag` |
 | TURN list (`PG_PEER_OPTIONS`) | with `turn.config.json` | never (the relay needs no WebRTC) | `tossOf`, checked |
@@ -409,6 +413,19 @@ Steps 2 to 5 run in parallel. The engine starts at most about 3 s after `T0`, we
 | 내 기록 stats | 최고 트로피 · 배틀 · 뽀득 KO · 혼자 최고 점수 | 최고 트로피 · 혼자 최고 점수 (friendly matches record nothing, so 배틀 / 뽀득 KO would stay 0) | `fillRec` hides the 배틀 and 뽀득 KO `dt` / `dd` and puts `is-ait` on the `dl` (2 columns) |
 | 내 기록 buttons | 닫기 (+ 구글로 로그인, 친구 순위 with the cloud) | 닫기 + **토스 랭킹** (after the first accepted score, 7) | **new** `#pg-ait-lb`, made by JS only when `AIT.on` |
 | Analytics, back, swipe, awake | none | the bridge | 11, 12 |
+
+### 3.1 Invite links (2026-12-17)
+- **Out:** `aitInvite` -> `PG_AIT.share(code, text)` -> `Share.createLink({ path: 'intoss://ppodeuk-bath?join=<code>' })`,
+  then `Share.sendMessage({ message: text + '\n' + link })`. The text has the game's name and the room code, no nick and no
+  key. No link (an old Toss app, no answer in 8 s) or no sheet -> the text is copied, as 코드 복사 does. One at a time; the
+  button hides while the room is full.
+- **In:** `PG_AIT.join` = the code in `Environment.initialURL` (`joinOf`: `?join=`, or the QR test's `queryParams` JSON),
+  only `[a-z0-9]{4}`. Boot opens 친구와 하기 with the code filled in, and `aitJoin` joins once, as soon as the game key is
+  there. A full or gone room says so in the panel. Backing out first cancels it.
+- An `intoss://` link always opens the **released** version, so links do nothing until this build is live. Before that:
+  `intoss-private://appsintoss?_deploymentId=<id>&queryParams=%7B%22join%22%3A%22<code>%22%7D`.
+- Not confirmed by the docs, look at it on a phone: the preview picture when `ogImageUrl` is left out (1200x600 if we
+  make one), and whether `sendMessage` rejects when the sheet is closed (then the code text is copied, harmless).
 
 ---
 
@@ -965,7 +982,8 @@ One time:
    The rooms use the relay Worker you already run for the web (`https://ppodeuk-relay.ppodeuk.workers.dev`,
    CLOUDFLARE-SETUP.md); `build.js` names it by itself. One check: Cloudflare dashboard → Workers → **ppodeuk-relay** →
    Settings → Variables → `ORIGINS` contains `t=https://ppodeuk-bath.private-apps.tossmini.com` (the QR test) and
-   `t=https://ppodeuk-bath.apps.tossmini.com` (live). `cloudflare/wrangler.toml` has both since #22; if the variable
+   `t=https://ppodeuk-bath.apps.tossmini.com` (live). `cloudflare/wrangler.toml` has both since #22 (and the `web` /
+   `private-web` twins since 12-17, see 1); if the variable
    lacks them, run `npx wrangler deploy` in `cloudflare\` once (outside play time: it ends open rooms). If the Worker's
    address ever changes, put the new one in `relay.config.json` (`{"url": "https://..."}`) or change `TOSS_RELAY`.
 5. In PowerShell: `cd "C:\Users\뽀숑\OneDrive\바탕 화면\미니게임\bogeul\toss"` then `npm ci` (installs the pinned
@@ -990,7 +1008,6 @@ Every build to test:
 ## 17. Out of scope (later)
 - Toss login (`appLogin`) + a Cloud Function with the mTLS certificate → Firebase custom tokens: cloud saves,
   친구 순위, 친구 초대 and trophy stakes on server-verified accounts. Needs 사업자 and probably Firebase Blaze.
-- `getTossShareLink` + `share` room invites (`intoss://ppodeuk-bath?join=CODE`: only after launch).
 - IAP, ads, promotions (all need 사업자). Haptics. `Game.getUserProfile` nicknames.
 - Per-account local progress on a shared phone (8's honest limit): 4.5's `ppogeul-ait-who` tag is what v2 keys it on.
 - The GRAC rating, the console listing, 검토 요청, 출시.
