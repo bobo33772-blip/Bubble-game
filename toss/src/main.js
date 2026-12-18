@@ -4,7 +4,7 @@
 // (Only the SDK members the bridge uses are imported, so the bundle carries nothing else of the SDK: no payments, no
 // ads, no login.)
 import {
-  Analytics, Environment, Game, SafeAreaInsets, Screen, Share, Storage, getUserKeyForGame, graniteEvent, onVisibilityChangedByTransparentServiceWeb,
+  Analytics, Environment, Game, Review, SafeAreaInsets, Screen, Share, Storage, getUserKeyForGame, graniteEvent, onVisibilityChangedByTransparentServiceWeb,
 } from '@apps-in-toss/web-framework';
 import { Peer } from 'peerjs';
 import '@fontsource/black-han-sans/400.css';      // font-family "Black Han Sans" (page.html --font-sign)
@@ -12,5 +12,5 @@ import '@fontsource/gowun-dodum/400.css';         // font-family "Gowun Dodum"  
 import '../../src/ait.js';                        // defines window.PG.Ait (a plain script, no imports)
 
 window.Peer = Peer;                               // what PG.Net's 'peer' transport looks for
-const SDK = { Analytics, Environment, Game, SafeAreaInsets, Screen, Share, Storage, getUserKeyForGame, graniteEvent, onVisibilityChangedByTransparentServiceWeb };
+const SDK = { Analytics, Environment, Game, Review, SafeAreaInsets, Screen, Share, Storage, getUserKeyForGame, graniteEvent, onVisibilityChangedByTransparentServiceWeb };
 window.PG.Ait.boot(SDK, { scripts: ['pg/sprites.js', 'pg/levels.js', 'pg/audio.js', 'pg/net.js', 'pg/game.js'] });

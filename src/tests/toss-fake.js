@@ -95,6 +95,7 @@ window.PGFake = (function () {
       Analytics: { screen: am('Analytics.screen', () => undefined), impression: am('Analytics.impression', () => undefined), click: am('Analytics.click', () => undefined), log: am('Analytics.log', () => undefined) },
       Environment: { get environment() { if (F.cfg.throwAll) throw new Error('fake: not in Toss'); return cfg.env || 'toss'; },
         get initialURL() { if (F.cfg.throwAll) throw new Error('fake: not in Toss'); return cfg.url || 'intoss://ppodeuk-bath'; } },
+      Review: { request: fn(am('Review.request', () => undefined), 'Review.request') },
       Share: { createLink: am('Share.createLink', (o) => 'https://toss.im/_m/fake?to=' + encodeURIComponent(o && o.path)), sendMessage: am('Share.sendMessage', () => undefined) },
       isMinVersionSupported: sm('isMinVersionSupported', () => true),
       onVisibilityChangedByTransparentServiceWeb: (o) => { if (F.cfg.throwAll) throw new Error('fake: not in Toss'); rec('onVisibilityChangedByTransparentServiceWeb', [o && o.options]); return subscribe('show')(o); },

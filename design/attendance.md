@@ -13,5 +13,6 @@ store fields (`bd` the last bonus day, `bs` the streak), same Firestore rules (a
 | Clock | As `coinGive`: a bonus day later than tomorrow (a wrong clock) is forgotten; a clock set back pays nothing |
 | Hidden | When the store keeps nothing or is read-only (`TRO.mem`, `TRO.ro`) |
 | Input | Escape and Toss's back close it; Enter / Space press the focused button; nothing starts behind it |
+| Home screen | Toss build only: under the rule, "오른쪽 위 ··· 에서 홈 화면에 추가하면 바로 들어와요" (`ATT_TX.home`). The game cannot add the shortcut itself (only Toss's 더보기 menu can, Toss 5.246.0+); a visit through it counts as organic |
 
 Tests: `shop` (the `att:` lines), `toss` (T6 att), `toss-fit-att-640` / `-844`.

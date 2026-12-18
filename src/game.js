@@ -555,7 +555,8 @@ window.PG = window.PG || {};
   };
   // 출석 도장 (design/attendance.md): the day bonus above, shown on the title and taken with one tap
   const ATT_TX = { h: '출석 도장', chip: '출석', go: '도장 찍기', now: '오늘 도장을 찍으면 비누 코인 {0}개!', done: '오늘 출석 완료! 내일 오면 +{0}', got: '비누 코인 {0}개를 받았어요!',
-    rule: '하루 쉬면 1일부터 다시 모아요', day: '{0}일', last: '5일부터', close: '닫기' };
+    rule: '하루 쉬면 1일부터 다시 모아요', day: '{0}일', last: '5일부터', close: '닫기',
+    home: '오른쪽 위 ··· 에서 홈 화면에 추가하면 바로 들어와요' };   // (home: the Toss build only - 더보기's 홈 화면에 추가)
   const ATT_TEXT = Object.keys(ATT_TX).map((k) => ATT_TX[k]).join(' ') + ' 0123456789+!';
   const RARITY = [{ name: '보통', col: '#c4b99f' }, { name: '고급', col: '#6fd08a' }, { name: '희귀', col: '#c9a8ff' }, { name: '전설', col: '#ffb24a' }];
   // on: the wear verb, off: the take-off verb, done: the bought / worn message, offDone: the taken-off message (a hat is
@@ -9809,6 +9810,7 @@ window.PG = window.PG || {};
     });
     setTxt(dom.attMsg, (dom.att._got ? aitFmt(ATT_TX.got, dom.att._got) + ' ' : '') + aitFmt(A.done ? ATT_TX.done : ATT_TX.now, A.done ? A.next : A.n));
     if (dom.attGo) dom.attGo.hidden = A.done;
+    setTxt($('pg-att-rule'), ATT_TX.rule + (AIT.on ? '\n' + ATT_TX.home : ''));
   }
   function openAtt() { if (!attOn() || G.mode !== 'title') return; firstGesture(); dom.att._got = 0; fillAtt(); showOverlay('att'); }
   function closeAtt() { dom.att._got = 0; showOverlay('title'); try { if (dom.attBtn) dom.attBtn.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
@@ -13014,6 +13016,40 @@ window.PG = window.PG || {};
     AIT.scr = n;
     try { AIT.br.screen(n); } catch (e) { /* ignore */ }
   }
+  // ---- 리뷰 요청 (design/toss.md 3.2): Toss's Review.request at a happy end only - a whole bath cleared, a new best, 1st
+  // place in a battle / party played to the end - from the 3rd finished game on; at most once a page load, 14 days apart,
+  // 3 times in all. 1.2 s after the card shows (the result first), not if the card has gone by then. Toss may still show
+  // nothing (its own fatigue rule, already reviewed); nothing waits on it and nothing is paid for it (its rules)
+  const AIT_RV_KEY = 'ppogeul-ait-rv', AIT_RV = { games: 3, gap: 14 * 864e5, max: 3, wait: 1200 };
+  function aitRvRead() {
+    let o = null; try { o = JSON.parse(sget(AIT_RV_KEY) || 'null'); } catch (e) { o = null; }
+    o = o && typeof o === 'object' ? o : {};
+    return { n: nInt(o.n, 0, 1e6, 0), t: nInt(o.t, 0, 1e14, 0), k: nInt(o.k, 0, 99, 0) };
+  }
+  function aitRvGood(name) {
+    if (name === 'ending') return true;
+    if (name === 'over') return !!G.newHi && G.score > 0;
+    if (name !== 'podium' || !G.podium) return false;
+    const i = G.podium.order.indexOf(G.localSlot), pl = i < 0 ? 0 : G.podium.pl ? G.podium.pl[i] : i + 1;
+    return pl === 1 && !(G.party ? G.party.walk : (G.podium.te | 0) > COIN.walkF);
+  }
+  // the 목욕 끝 / ending / podium card: count the game once (by its run / podium), maybe ask -> true when an ask is set
+  function aitReview(name) {
+    if (!AIT.on || !AIT.br || G.attract) return false;
+    const tag = name === 'podium' ? G.podium : TRO.run;
+    if (!tag || AIT.rvFor === tag) return false;
+    AIT.rvFor = tag;
+    const R = aitRvRead(); R.n++; sset(AIT_RV_KEY, JSON.stringify(R));
+    if (AIT.rvAsked || !aitRvGood(name) || R.n < AIT_RV.games || R.k >= AIT_RV.max || Date.now() - R.t < AIT_RV.gap) return false;
+    AIT.rvAsked = true;
+    setTimeout(() => {
+      if (shownOverlay !== name) { AIT.rvAsked = false; return; }      // (gone already: a later happy end may ask)
+      let ok = false; try { ok = AIT.br.review() === true; } catch (e) { ok = false; }
+      if (!ok) return;                                                  // (an older Toss app: no more tries this page load)
+      const M = aitRvRead(); M.t = Date.now(); M.k++; sset(AIT_RV_KEY, JSON.stringify(M));
+    }, AIT_RV.wait);
+    return true;
+  }
   // ---- the Toss-only DOM (setupDOM): the back toast over the title, the warm-up text; a tap / key ends a hold (aitWake)
   function aitSetupDOM() {
     if (!AIT.on) return;
@@ -13034,6 +13070,7 @@ window.PG = window.PG || {};
       // (a new page load as far as the leaderboard is concerned: 'nf' allows a try again, the run guard is forgotten)
       lbReset: () => { AIT.lbNf = false; AIT.lbFor = null; },
       lbOpen: () => aitLbOpen(),
+      rv: () => Object.assign(aitRvRead(), { asked: !!AIT.rvAsked }), rvReset: () => { AIT.rvAsked = false; AIT.rvFor = null; },
       back: () => aitBack(),
       sync: () => { AIT.syncKey = ''; aitTick(); return { back: AIT.back, play: AIT.play }; },
       show: (v) => aitShow(!!v),
@@ -14607,6 +14644,7 @@ window.PG = window.PG || {};
     // (v4 trophies: the 목욕 보너스 of this run, paid once however often the card shows; the podium's tag / note / gate)
     if (name === 'over' || name === 'ending') { troCard(name, troBonus(name === 'ending')); coinCard(name); aitLbRun(); }
     if (name === 'podium') { fillPodium(); troPodiumUI(); }
+    if (name === 'over' || name === 'ending' || name === 'podium') aitReview(name);
     if (name === 'over') {
       if (dom.overScore) dom.overScore.textContent = G.score.toLocaleString('ko-KR');
       if (dom.overHi) dom.overHi.textContent = G.hiscore.toLocaleString('ko-KR');

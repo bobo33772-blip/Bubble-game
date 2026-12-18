@@ -20,8 +20,11 @@
      back(fn)             fn: one backEvent listener until back(null); null: none (Toss's own back applies)
      close()              Screen.close() (the two-press back fallback only)
      join                 the room code this page was opened with (a friend's invite link: Environment.initialURL), else ''
-     share(code, text)    an invite: Share.createLink(intoss://ppodeuk-bath?join=CODE), then the phone's share sheet with
-                          text + the link -> Promise<{ok, link}> (link '': none was made; ok false: no sheet opened)
+     share(code, text)    an invite: Share.createLink(intoss://ppodeuk-bath?join=CODE, ogImageUrl OG: the link's preview
+                          picture, 1200 x 600 on the web deploy), then the phone's share sheet with text + the link
+                          -> Promise<{ok, link}> (link '': none was made; ok false: no sheet opened)
+     review()             Review.request() when this Toss app has it -> true (asked; Toss may still show nothing - its
+                          own fatigue rule, or already reviewed - and nothing waits on it), false (not supported here)
      play(on)             only on a change: awake mode on / iOS swipe back off while a game runs
      onShow(fn)           the SDK's overlay visibility (the exit modal, the game profile): fn(false) / fn(true); the
                           store is flushed before fn(false)
@@ -297,7 +300,7 @@
   }
   // ---- invite links. The room code in the URL the mini-app was opened with: intoss://ppodeuk-bath?join=CODE (a share
   // link), or the QR test's intoss-private://appsintoss?_deploymentId=..&queryParams=<encoded JSON {"join":"CODE"}>
-  const LINK = 'intoss://ppodeuk-bath?join=', CODE = /^[a-z0-9]{4}$/;
+  const LINK = 'intoss://ppodeuk-bath?join=', CODE = /^[a-z0-9]{4}$/, OG = 'https://bubble-c3ad4.web.app/og-invite.png';
   function joinOf(url) {
     if (typeof url !== 'string' || url.length > 4000) return '';
     const at = url.indexOf('?'); if (at < 0) return '';
@@ -401,7 +404,7 @@
     function share(code, text) {
       code = String(code || '').toLowerCase();
       if (!CODE.test(code)) return Promise.resolve({ ok: false, link: '' });
-      return call(() => sec(sdk.Share).createLink({ path: LINK + code }), MS.link).then((u) => {
+      return call(() => sec(sdk.Share).createLink({ path: LINK + code, ogImageUrl: OG }), MS.link).then((u) => {
         if (typeof u !== 'string' || !/^https:\/\/\S+$/.test(u)) return { ok: false, link: '' };
         return new Promise((resolve) => {
           let done = false;
@@ -411,6 +414,11 @@
           Promise.resolve(p).then(() => fin(true), () => fin(false));
         });
       });
+    }
+    function review() {
+      const R = sec(sdk.Review);
+      if (!supported(R.request)) return false;
+      try { settle(R.request()); return true; } catch (e) { return false; }
     }
     if (inner) {
       inner.ins = (v) => { ins = v; };
@@ -431,7 +439,7 @@
         try { settle(sec(sdk.Analytics).screen({ log_name: name })); } catch (e) { /* not inside Toss */ }
         return true;
       },
-      back, play, onShow, join, share,
+      back, play, onShow, join, share, review,
       close() { try { settle(Screen().close()); return true; } catch (e) { return false; } },
       insets: () => Object.assign({}, ins),
       sync: () => st.state(),

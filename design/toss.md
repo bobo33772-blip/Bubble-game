@@ -428,8 +428,23 @@ Steps 2 to 5 run in parallel. The engine starts at most about 3 s after `T0`, we
   says it waits for the host and tries again every 5 s for 90 s.
 - An `intoss://` link always opens the **released** version, so links do nothing until this build is live. Before that:
   `intoss-private://appsintoss?_deploymentId=<id>&queryParams=%7B%22join%22%3A%22<code>%22%7D`.
-- Not confirmed by the docs, look at it on a phone: the preview picture when `ogImageUrl` is left out (1200x600 if we
-  make one), and whether `sendMessage` rejects when the sheet is closed (then the code text is copied, harmless).
+- **The preview picture (2026-12-19):** `createLink` passes `ogImageUrl` = `https://bubble-c3ad4.web.app/og-invite.png`
+  (`src/pwa/og-invite.png`, 1200 x 600 as the OG guide asks; `node tools/make-listing.js --og` draws it from the
+  thumbnail's scene; build.js copies it to the web deploy). Toss uses it from Android 5.240.0 / iOS 5.239.0; older apps
+  show their own. The web deploy must have it before a build that points at it is released (it goes live on merge).
+- Not confirmed by the docs, look at it on a phone: whether `sendMessage` rejects when the sheet is closed (then the code
+  text is copied, harmless).
+
+### 3.2 Review requests (2026-12-19)
+- `PG_AIT.review()` -> `Review.request()` when `Review.request.isSupported()` (Toss 5.253.0+); false otherwise. Toss may
+  show nothing (its own fatigue rule, or the user reviewed already); the developer cannot tell, so nothing waits on it,
+  and the review is never paid for.
+- `aitReview(name)` on the `over` / `ending` / `podium` card: each finished game counts once (`ppogeul-ait-rv.n`, by its
+  `TRO.run` or `G.podium`). It asks only at a happy end - `ending`, a new best (`G.newHi`), or 1st place on a podium that
+  was played out (not a walkover) - from the 3rd finished game on, once a page load, 14 days after the last ask
+  (`.t`), 3 asks in all (`.k`). The ask runs 1.2 s after the card shows, and only if that card is still up.
+- The Toss docs' timing rule: after the user finishes a core task, never repeatedly in one session.
+- Tests: `toss` (T5r).
 
 ---
 

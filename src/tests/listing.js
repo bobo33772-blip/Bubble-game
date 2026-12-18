@@ -3,6 +3,8 @@
 // Not a test (no pass / fail): tools/make-listing.js runs it and writes docs/listing/toss/.
 //   #out=thumb  1932 x 828 썸네일 (게임 앱): the name, the six animals in the bath and 때 monsters caught in bubbles (the
 //               console's rules: the core play, little text - the name only)
+//   #out=og     1200 x 600 초대 링크 미리보기 (Share.createLink's ogImageUrl, the web deploy's og-invite.png): the thumbnail's
+//               scene laid out at 1656 x 828 (its own height) and scaled down to fit
 //   #out=card&scene=boss|battle|party   1504 x 741 가로 스크린샷: the game's frame at x3 beside the mode's name and one line
 //               that says what it is
 //   #out=page&scene=title|solo|battle|party   the Microsoft Store's desktop screenshots (docs/listing/ms/, 1920 x 1080):
@@ -168,6 +170,11 @@
     try { await Promise.all(['"Black Han Sans"', '"Do Hyeon"'].map((f) => document.fonts.load('60px ' + f, TX))); } catch (e) { /* checked below */ }
     if (![...document.fonts].some((f) => /Black Han/.test(f.family) && f.status === 'loaded') || ![...document.fonts].some((f) => /Do Hyeon/.test(f.family) && f.status === 'loaded')) { log('LISTING FAIL the web fonts did not load'); return; }
     if (OUT === 'thumb') thumb(ctx, W, H);
+    else if (OUT === 'og') {
+      const k = 828 / H, o = document.createElement('canvas'); o.width = Math.round(W * k); o.height = 828;
+      thumb(o.getContext('2d'), o.width, o.height);
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(o, 0, 0, W, H);
+    }
     else if (OUT === 'card' && CARDS[Q.get('scene')]) {
       const sc = Q.get('scene');
       const f = sc === 'boss' ? (stageBoss(D, G) ? grab(D) : null) : sc === 'battle' ? battle(D, G) : await soccer(D, G);
