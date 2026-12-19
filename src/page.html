@@ -754,6 +754,44 @@ html, body, #pg-app, #pg-app button, #pg-app input, #pg-app select, #pg-app labe
 }
 #pg-stick-zone.is-on .pg-stick { opacity: 1; transition: none; }
 .pg-stick.is-l .pg-stick-knob, .pg-stick.is-r .pg-stick-knob, .pg-stick.is-d .pg-stick-knob { background: #b4f3e6; }
+.pg-tb { position: relative; }
+.pg-tb-name { font-weight: inherit; }
+.pg-tb-ico { display: none; }
+/* the pixel art (design A "비눗방울", 12-19; game.js paintTouchArt): once #pg-touch has .pg-art, 거품 is a soap bubble,
+   점프 a pink ball with an up arrow, the stick a mint ring with pixel notches and knob - small pictures stretched
+   pixel-sharp (3 CSS px per art pixel at the usual sizes). Each button's name sits on a little ink plate across its
+   bottom edge (it reaches 8px under the button: the bottom inset is 14px, the stacked landscape gap 10px). Pressed, a
+   button drops one art pixel and loses its shadow. Without .pg-art the plain colours above stay */
+#pg-touch.pg-art .pg-tb, #pg-touch.pg-art .pg-tb-ico, #pg-touch.pg-art .pg-stick, #pg-touch.pg-art .pg-stick-knob,
+#pg-touch.pg-art .pg-stick::before, #pg-touch.pg-art .pg-stick::after, #pg-touch.pg-art .pg-stick-dn {
+  image-rendering: pixelated; image-rendering: crisp-edges; image-rendering: pixelated;
+}
+#pg-touch.pg-art .pg-tb { background: var(--art) 0 0 / 100% 100% no-repeat; box-shadow: none; }
+#pg-touch.pg-art .pg-tb.on { background-image: var(--art-on); transform: translateY(3px); filter: brightness(1.1); box-shadow: none; }
+#pg-touch.pg-art #pg-t-jump { --art: var(--art-jump); --art-on: var(--art-jump-on); padding-bottom: 10%; }
+#pg-touch.pg-art #pg-t-shoot { --art: var(--art-shoot); --art-on: var(--art-shoot-on); }
+#pg-touch.pg-art .pg-tb-ico { display: block; width: 30%; aspect-ratio: 1; pointer-events: none; background: var(--art-up) 0 0 / 100% 100% no-repeat; }
+#pg-touch.pg-art .pg-tb-sub { margin-top: 3px; opacity: 1; }
+#pg-touch.pg-art .pg-tb-name {
+  position: absolute; left: 50%; bottom: -8px; transform: translateX(-50%); padding: 3px 6px 1px;
+  font-size: 13px; line-height: 1; white-space: nowrap; pointer-events: none; color: var(--cream);
+  background: var(--ink); border: 2px solid var(--plate);
+  clip-path: polygon(2px 0, calc(100% - 2px) 0, 100% 2px, 100% calc(100% - 2px), calc(100% - 2px) 100%, 2px 100%, 0 calc(100% - 2px), 0 2px);
+}
+#pg-t-jump { --plate: #f6a6bd; }
+#pg-t-shoot { --plate: #aef3ff; }
+#pg-touch.pg-art .pg-stick { background: var(--art-ring) 0 0 / 100% 100% no-repeat; border-color: transparent; box-shadow: none; }
+#pg-touch.pg-art .pg-stick-knob { background: var(--art-knob) 0 0 / 100% 100% no-repeat; box-shadow: none; }
+#pg-touch.pg-art .pg-stick.is-l .pg-stick-knob, #pg-touch.pg-art .pg-stick.is-r .pg-stick-knob, #pg-touch.pg-art .pg-stick.is-d .pg-stick-knob { background-image: var(--art-knob-on); }
+#pg-touch.pg-art .pg-stick::before, #pg-touch.pg-art .pg-stick::after, #pg-touch.pg-art .pg-stick-dn {
+  border: 0; margin: 0; width: 15%; height: 21%; transform: translateY(-50%); background: var(--art-n) 0 0 / 100% 100% no-repeat;
+}
+#pg-touch.pg-art .pg-stick::before { --art-n: var(--art-nl); left: 12%; }
+#pg-touch.pg-art .pg-stick::after { --art-n: var(--art-nr); right: 12%; }
+#pg-touch.pg-art .pg-stick-dn { --art-n: var(--art-nd); left: 50%; top: auto; bottom: 12%; width: 21%; height: 15%; transform: translateX(-50%); }
+#pg-touch.pg-art .pg-stick.is-l::before { --art-n: var(--art-nl-on); }
+#pg-touch.pg-art .pg-stick.is-r::after { --art-n: var(--art-nr-on); }
+#pg-touch.pg-art .pg-stick.is-d .pg-stick-dn { --art-n: var(--art-nd-on); }
 @media (orientation: landscape) and (max-height: 560px) { #pg-head { padding-top: 6px; } }
 /* ---- landscape on a touch device (game.js puts .pg-land on #pg-app when the touch layout's viewport is wider than tall:
    phones and tablets, both builds): the game screen takes the whole height, the header leaves the top (no name; the
@@ -813,6 +851,7 @@ html, body, #pg-app, #pg-app button, #pg-app input, #pg-app select, #pg-app labe
   .pg-stick { --pg-sr: 44px; }
   #pg-stick-zone { height: 104px; }
   #pg-t-shoot { width: 64px; height: 64px; font-size: 17px; }
+  #pg-touch.pg-art .pg-tb-name { font-size: 12px; }
   .pg-touch-on#pg-app { padding-bottom: calc(118px + var(--sa-b)); }
   .pg-ov { padding: 0.35em; }
   .pg-card, .pg-touch-on .pg-card { padding: 0.55em 0.8em 0.7em; max-width: 98%; }
@@ -1840,8 +1879,8 @@ html.pg-sa, html.pg-sa body { overscroll-behavior: none; }
       <div id="pg-stick" class="pg-stick"><b class="pg-stick-dn"></b><i id="pg-stick-knob" class="pg-stick-knob"></i></div>
     </div>
     <div id="pg-act" class="pg-pad">
-      <div id="pg-t-jump" class="pg-tb">점프<small id="pg-t-jump-sub" class="pg-tb-sub" hidden></small></div>
-      <div id="pg-t-shoot" class="pg-tb">거품</div>
+      <div id="pg-t-jump" class="pg-tb"><i class="pg-tb-ico"></i><b class="pg-tb-name">점프</b><small id="pg-t-jump-sub" class="pg-tb-sub" hidden></small></div>
+      <div id="pg-t-shoot" class="pg-tb"><b class="pg-tb-name">거품</b></div>
     </div>
   </div>
   <!-- invisible text that makes the browser fetch the Korean web-font slices used later by banners and

@@ -14760,6 +14760,73 @@ window.PG = window.PG || {};
       box.appendChild(s);
     });
   }
+  // ---- the touch controls' pixel art (design A "비눗방울", 12-19; page.html #pg-touch.pg-art): painted once into small
+  // canvases that CSS stretches pixel-sharp. 거품: a soap bubble (cyan rim, a pink / lilac film low right, a shine up
+  // left) with two cream bubbles inside; 점프: a pink ball (its up arrow is a picture of its own, so the move line can sit
+  // under it); the stick: a mint ring, ◀ ▶ ▼ notches (cream, lit yellow) and a knob (lit paler). A button picture has a
+  // shadow two art pixels down; its pressed twin has none (CSS moves the button down). #pg-touch gets .pg-art only once
+  // every picture is set
+  const TART_K = '#071619', TART_SH = 'rgba(0, 0, 0, 0.35)';
+  function tartDisc(x, cx, cy, r, fn) {
+    for (let j = Math.floor(cy - r); j < Math.ceil(cy + r); j++) for (let i = Math.floor(cx - r); i < Math.ceil(cx + r); i++) {
+      const dx = i + 0.5 - cx, dy = j + 0.5 - cy, d = Math.hypot(dx, dy);
+      if (d > r) continue;
+      const col = fn(d, dx, dy, Math.atan2(dy, dx));
+      if (col) { x.fillStyle = col; x.fillRect(i, j, 1, 1); }
+    }
+  }
+  function tartRows(x, ox, oy, rows, cols, outline) { x.save(); x.translate(ox, oy); pixelRows(x, rows, cols, outline); x.restore(); }
+  const TART_BUBS = ['..oooo.......', '.o....o......', 'o.ww...o.....', 'o.w....o.....', 'o......o..oo.', 'o......o.o..o', '.o....o..o..o', '..oooo....oo.'];
+  const TART_UP = ['...x...', '..xxx..', '.xxxxx.', 'xxxxxxx', '..xxx..', '..xxx..', '..xxx..'];
+  const TART_NL = ['..x', '.xx', 'xxx', '.xx', '..x'], TART_NR = ['x..', 'xx.', 'xxx', 'xx.', 'x..'], TART_ND = ['xxxxx', '.xxx.', '..x..'];
+  function tartShoot(on) {
+    const c = mk(26, 26), x = c.getContext('2d'), cy = on ? 14 : 12;
+    if (!on) tartDisc(x, 13, 14, 12, () => TART_SH);
+    tartDisc(x, 13, cy, 12, (d, dx, dy, a) => d > 11 ? TART_K
+      : d > 9 ? (a > 0.15 && a < 1.0 ? '#f6a6bd' : a >= 1.0 && a < 1.7 ? '#c9b6ff' : '#aef3ff')
+      : d > 7.6 && a > -2.75 && a < -1.75 ? '#ffffff'
+      : d > 8 ? '#2a6f6a' : '#174b47');
+    x.fillStyle = '#ffffff'; x.fillRect(8, cy - 3, 1, 1);
+    tartRows(x, 7, cy - 6, TART_BUBS, { o: '#fbf0d9', w: '#ffffff' });
+    return c;
+  }
+  function tartJump(on) {
+    const c = mk(22, 22), x = c.getContext('2d'), cy = on ? 12 : 10;
+    if (!on) tartDisc(x, 11, 12, 10, () => TART_SH);
+    tartDisc(x, 11, cy, 10, (d, dx, dy) => d > 9 ? TART_K
+      : dy > 4.5 && d > 6.5 ? '#c46d8a'
+      : (dy < -5 && d > 6.8) || (dx < -5.5 && dy < -1.5 && d > 6.8) ? '#ffd9e4' : '#f6a6bd');
+    return c;
+  }
+  function tartIcon(rows, col, outline) {
+    const c = mk(rows[0].length + (outline ? 2 : 0), rows.length + (outline ? 2 : 0)), x = c.getContext('2d');
+    tartRows(x, outline ? 1 : 0, outline ? 1 : 0, rows, { x: col }, outline);
+    return c;
+  }
+  function tartRing() {
+    const c = mk(34, 34), x = c.getContext('2d');
+    tartDisc(x, 17, 17, 17, (d, dx, dy) => d > 16 ? TART_K
+      : d > 13.5 ? (dy < -7 ? '#9fe8d8' : dy > 8 ? '#2f8f80' : '#4cb8a5')
+      : d > 12.5 ? TART_K : d > 11.5 ? 'rgba(127, 220, 200, 0.24)' : 'rgba(127, 220, 200, 0.1)');
+    return c;
+  }
+  function tartKnob(lit) {
+    const c = mk(16, 16), x = c.getContext('2d');
+    tartDisc(x, 8, 8, 8, (d, dx, dy) => d > 7 ? TART_K
+      : dx < 0 && dy < -1.5 && d > 3.5 && d < 6 ? (lit ? '#ffffff' : '#d6fff4')
+      : dy > 3 && d > 4.5 ? (lit ? '#7fdcc8' : '#3d9e8d') : lit ? '#b4f3e6' : '#7fdcc8');
+    return c;
+  }
+  function paintTouchArt() {
+    const t = $('pg-touch'); if (!t || t.classList.contains('pg-art')) return;
+    try {
+      const u = (cv) => 'url(' + cv.toDataURL() + ')', set = (k, cv) => t.style.setProperty('--art-' + k, u(cv));
+      set('shoot', tartShoot(false)); set('shoot-on', tartShoot(true)); set('jump', tartJump(false)); set('jump-on', tartJump(true));
+      set('up', tartIcon(TART_UP, TART_K)); set('ring', tartRing()); set('knob', tartKnob(false)); set('knob-on', tartKnob(true));
+      for (const [k, rows] of [['nl', TART_NL], ['nr', TART_NR], ['nd', TART_ND]]) { set(k, tartIcon(rows, '#fbf0d9', TART_K)); set(k + '-on', tartIcon(rows, '#ffd447', TART_K)); }
+      t.classList.add('pg-art');
+    } catch (e) { /* the plain buttons stay */ }
+  }
   // the touch JUMP button's second line: my animal's move ("꾹: 활공", "두 번: 쿵"); hidden with 능력 끄기 (in a game:
   // my animal and the game's setting; on the title / in the room: the pick and the room's setting)
   function syncJumpSub() {
@@ -15296,7 +15363,7 @@ window.PG = window.PG || {};
     try { const fw = document.querySelector('#pg-fontwarm .pg-fw-sign'); if (fw) fw.textContent += ' ' + GAME_NAME + ' ' + LEVELS.map((l) => l.name).join(' ') + ' ' + BOSS_TEXT; } catch (e) { /* ignore */ }
     try { const fb = document.querySelector('#pg-fontwarm .pg-fw-body'); if (fb) fb.textContent += ' ' + BOSS_TEXT + ' ' + V3_TEXT + ' ' + TRO_TEXT + ' ' + PARTY_TEXT + ' ' + SHOP_TEXT + ' ' + GACHA_TEXT + ' ' + ATT_TEXT; } catch (e) { /* ignore */ }
     try { const fs2 = document.querySelector('#pg-fontwarm .pg-fw-sign'); if (fs2) fs2.textContent += ' ' + V3_TEXT + ' ' + TRO_TEXT + ' ' + PARTY_TEXT + ' ' + SHOP_TEXT + ' ' + GACHA_TEXT + ' ' + ATT_TEXT; } catch (e) { /* ignore */ }
-    paintCups(document); paintCoins(document);
+    paintCups(document); paintCoins(document); paintTouchArt();
     const click = (id, fn) => { const el = $(id); if (el) listen(el, 'click', (e) => { e.preventDefault(); fn(); if (el.closest('#pg-head')) el.blur(); }); };
     click('pg-start', startGame);
     click('pg-friends-btn', openFriends);
