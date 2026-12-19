@@ -15705,7 +15705,11 @@ window.PG = window.PG || {};
   // A far-future tick (corrupt / hostile) is ignored; a sender clock that jumped far back resyncs the buffer.
   const BUF_WIN = 60, BUF_STATS = 120, BUF_MAXD = 24, STALL_T = 20;
   function mkBuf() { return { list: [], off: null, last: -1, hist: [], adapt: 0, starveAt: 0 }; }
-  function p90(a) { if (!a.length) return 0; const b = a.slice().sort((x, y) => x - y); return b[Math.min(b.length - 1, Math.floor(b.length * 0.9))]; }
+  // p90 of the first n values of a scratch array, sorted in place (a typed array sorts numerically): every arrival of every
+  // stream recomputed both p90s with two fresh arrays, two copies and two comparator sorts - the biggest single source of
+  // garbage on a guest (~25% of what it allocates, 2026-12-19). Same values as before
+  let P90A = new Float64Array(256), P90B = new Float64Array(256);
+  function p90n(a, n) { if (!n) return 0; const v = a.subarray(0, n); v.sort(); return v[Math.min(n - 1, Math.floor(n * 0.9))]; }
   function bufPush(B, k, d) {
     const t = nowTicks();
     if (B.off !== null && k > t + B.off + 600) return false;            // far future: never let one row freeze the stream
@@ -15732,9 +15736,10 @@ window.PG = window.PG || {};
     else B.off = Math.max(mx, B.off - 0.05);
     // adaptive delay from the last ~2 s of arrivals
     if (B.hist.length >= 4) {
-      const lates = [], gaps = [];
-      for (const h of B.hist) { if (h.late) continue; lates.push(Math.max(0, B.off - h.s)); if (h.gap > 0) gaps.push(Math.min(h.gap, 30)); }
-      const want = Math.min(BUF_MAXD, p90(lates) + p90(gaps) + 1);
+      if (B.hist.length > P90A.length) { P90A = new Float64Array(B.hist.length * 2); P90B = new Float64Array(B.hist.length * 2); }
+      let nl = 0, ng = 0;
+      for (const h of B.hist) { if (h.late) continue; P90A[nl++] = Math.max(0, B.off - h.s); if (h.gap > 0) P90B[ng++] = Math.min(h.gap, 30); }
+      const want = Math.min(BUF_MAXD, p90n(P90A, nl) + p90n(P90B, ng) + 1);
       B.adapt = want > B.adapt ? Math.min(want, B.adapt + 1) : Math.max(want, B.adapt - 0.1);
     }
     return true;
