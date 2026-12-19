@@ -15537,6 +15537,11 @@ window.PG = window.PG || {};
   function loop(now) {
     if (stopped) return;
     requestAnimationFrame(loop);
+    frameAt(now);
+  }
+  // one animation frame at rAF time now: the world steps it owes, then the redraw. Returns { n: steps, drew }
+  // (PG.debug.frameAt: the tests feed it a 120 Hz screen's times)
+  function frameAt(now) {
     frameT = now; // (파티: render's G.drawT - the rAF time, the same time base as an event's timeStamp)
     if (!lastT) lastT = now;
     let dt = now - lastT; lastT = now;
@@ -15546,14 +15551,20 @@ window.PG = window.PG || {};
     // wobble (60 Hz at +-0.9 ms: ~15 frames in 10 s with 0 then 2 world steps), and a steady drift - a floating
     // bubble - stutters on each
     for (const s of SNAP_DT) if (Math.abs(dt - s) < 1) { dt = s; break; }
+    let n = 0;
     if (!G.manual) {
-      acc += dt; let n = 0;
+      acc += dt;
       while (acc >= STEP_MS && n < 8) { update(); acc -= STEP_MS; n++; }
       if (n >= 8) acc = 0;
+      // a 90 / 120 Hz screen (most Galaxy phones): every other rAF has no world step, so its redraw shows nothing new -
+      // the world moves 60 times a second - yet cost a whole frame of canvas and DOM work, doubling the main thread's
+      // load. Only a 60 Hz frame (or a long one) redraws without a step
+      if (n === 0 && dt > 0 && dt < STEP_MS * 0.75) { if (shownOverlay === 'hub') hubTick(); aitTick(); return { n, drew: false }; }
     }
     render();
     if (shownOverlay === 'hub') hubTick(); // (v4 shop: the hub's preview animates on its own)
     aitTick();                             // (앱인토스: a game state change reaches the bridge - only when one happened)
+    return { n, drew: true };
   }
 
   // ------------------------------------------------------------------ v3 ONLINE: 친구와 하기, the room, netcode
@@ -18079,6 +18090,7 @@ window.PG = window.PG || {};
     popAll() { const chain = { n: 0, kills: 0 }; for (const b of G.bubbles.slice()) popBubble(b, chain, 'player'); if (G.boss && G.boss.state === 'stun') burstBoss(G.boss); },
     killAll() { for (const e of G.enemies) if (e.state !== 'dead') killEnemy(e, 1); if (G.boss) defeatBoss(G.boss); },
     setInvincible(v) { G.invincible = !!v; },
+    frameAt(now) { return frameAt(+now); },   // (one animation frame at time now, outside the rAF loop: frame pacing tests)
     gotoRound(i) { if (G.mode === 'title' || G.mode === 'gameover' || G.mode === 'ending' || G.mode === 'paused') { G.attract = false; showOverlay(null); } G.mode = 'playing'; PAL.run = false; startRound(i | 0); },
     seed(n) { rng = mulberry32((n | 0) >>> 0); fxr = mulberry32(((n | 0) ^ 0x9e3779b9) >>> 0); },
     // boss helpers (no-ops returning null outside boss rounds). A boss still in its intro enters the fight
