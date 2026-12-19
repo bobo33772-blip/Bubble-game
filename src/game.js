@@ -16440,7 +16440,10 @@ window.PG = window.PG || {};
     const was = NET.hostPh;
     NET.hostPh = R.ph === 'game' ? 'game' : 'room';
     if (NET.hostPh === 'room' && (NET.screen === 'game' || was === 'game')) guestToRoom();
-    renderRoom();
+    // (in the game every snapshot repeats R, 20 times a second: the hidden room panel is redrawn only when it says something
+    // new - redrawing it each time was 3-4% of a slow phone's main thread, 2026-12-19)
+    const rk = NET.screen === 'game' ? JSON.stringify(R) : '';
+    if (!rk || rk !== NET.rKey) { NET.rKey = rk; renderRoom(); }
   }
   // a guest the host's room / world no longer lists for ~2.5 s leaves with 연결이 끊겼어요 (true = it left)
   function notInGame(key, out) {
@@ -17624,6 +17627,7 @@ window.PG = window.PG || {};
   }
   function renderRoom() {
     if (!dom.room || NET.screen !== 'room' && NET.screen !== 'game') return;
+    NET.roomN = (NET.roomN | 0) + 1; // (for the tests: mp.state roomRenders)
     const host = NET.role === 'host';
     if (dom.roomCode) dom.roomCode.textContent = (NET.code || '----').toUpperCase();
     if (dom.roomMode) { dom.roomMode.textContent = NET.mode === 'battle' ? '배틀' : NET.mode === 'party' ? PARTY_TX.mode : '같이 하기'; dom.roomMode.classList.toggle('is-battle', pvp()); }
@@ -17879,7 +17883,8 @@ window.PG = window.PG || {};
       stats, snap: { count: NET.snapN, bytes: NET.snapBytes, max: NET.snapMax, trims: NET.snapTrim, refused: NET.snapFail },
       claims: { sent: NET.claimsSent | 0, refused: NET.claimNo | 0, why: Object.assign({}, NET.claimWhy || {}) },
       drops: { sent: NET.drops | 0, seen: NET.dropSeen | 0 }, // (내려가기: my own as a guest; others' shown as dust here)
-      renderTick: NET.rt, rtHi: NET.rtHi || 0, delay: NET.buf ? bufDelay(NET.buf, SNAP_DELAY) : null, newestTick: NET.buf ? NET.buf.last : -1, viewFrames: NET.viewFrames, starvedFrames: NET.starveFrames, evQ: NET.evQ.length, pred: NET.pred.length, games: NET.games.slice(),
+      renderTick: NET.rt, rtHi: NET.rtHi || 0, delay: NET.buf ? bufDelay(NET.buf, SNAP_DELAY) : null, peerDelay: [...(NET.role === 'host' ? NET.remote : NET.others).values()].map((o) => +bufDelay(o.buf, PEER_DELAY).toFixed(2)),
+      coastF: NET.coastF | 0, roomRenders: NET.roomN | 0, newestTick: NET.buf ? NET.buf.last : -1, viewFrames: NET.viewFrames, starvedFrames: NET.starveFrames, evQ: NET.evQ.length, pred: NET.pred.length, games: NET.games.slice(),
       predSplit: NET.predSplit | 0, predGiveUp: NET.predGiveUp | 0, // (v4: predictions handed to the host row by the 6 px rule / given up)
       // (파티: the room's mode and 판 수, each seat's hi / pa as the host knows them, the seats it says must refresh)
       party: { mode: NET.mode, rounds: NET.opts.rounds === 5 ? 5 : 3, pv: NET.role === 'host' ? (NET.mode === 'party' ? PARTY_V : 0) : NET.pv | 0, seats: NET.roster.map((r) => ({ slot: r.slot, hi: !!r.hi, pa: r.pa | 0, ready: seatReady(r) || r.slot === 0, old: seatOld(r) })), u: NET.role === 'host' ? NET.roster.filter(seatOld).map((r) => r.slot) : (NET.partyU || []).slice() },
