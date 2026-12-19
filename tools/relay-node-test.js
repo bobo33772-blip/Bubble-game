@@ -416,7 +416,7 @@ function rooms(behave) {
 function tomlText() { return fs.readFileSync(path.join(CF, 'wrangler.toml'), 'utf8'); }
 function tomlVar(name) { const m = tomlText().match(new RegExp('^' + name + '\\s*=\\s*"([^"]*)"', 'm')); return m ? m[1] : null; }
 const LIVE_W = ['https://bubble-c3ad4.web.app', 'https://bubble-c3ad4.firebaseapp.com', 'https://bobo33772-blip.github.io'];
-const LIVE_T = ['https://ppodeuk-bath.apps.tossmini.com', 'https://ppodeuk-bath.private-apps.tossmini.com'];
+const LIVE_T = ['https://ppodeuk-bath.apps.tossmini.com', 'https://ppodeuk-bath.private-apps.tossmini.com', 'https://ppodeuk-bath.web.tossmini.com', 'https://ppodeuk-bath.private-web.tossmini.com'];
 const PREVIEWS = ['https://bubble-c3ad4--pr23-ab12cd34.web.app', 'https://bubble-c3ad4--preview-1.web.app'];
 
 async function testWorker() {
@@ -588,7 +588,7 @@ function testToml() {
   ok('toml: a compatibility_date on or after 2026-04-07 (the runtime answers close frames)', !!cd && cd >= '2026-04-07', cd);
   ok('toml: the ROOMS binding to class Room', /\[\[durable_objects\.bindings\]\]\s*\nname = "ROOMS"\s*\nclass_name = "Room"/.test(t));
   ok('toml: the v1 migration with new_sqlite_classes ["Room"] (the class kind Workers Free allows)', /\[\[migrations\]\]\s*\ntag = "v1"\s*\nnew_sqlite_classes = \["Room"\]/.test(t));
-  const want = 'w=https://bubble-c3ad4.web.app w=https://bubble-c3ad4.firebaseapp.com w=https://bobo33772-blip.github.io p=https://bubble-c3ad4--*.web.app t=https://ppodeuk-bath.apps.tossmini.com t=https://ppodeuk-bath.private-apps.tossmini.com';
+  const want = 'w=https://bubble-c3ad4.web.app w=https://bubble-c3ad4.firebaseapp.com w=https://bobo33772-blip.github.io p=https://bubble-c3ad4--*.web.app t=https://ppodeuk-bath.apps.tossmini.com t=https://ppodeuk-bath.private-apps.tossmini.com t=https://ppodeuk-bath.web.tossmini.com t=https://ppodeuk-bath.private-web.tossmini.com';
   ok('toml: ORIGINS is exactly the live sites (w), the preview pattern (p), the Toss origins (t)', tomlVar('ORIGINS') === want, tomlVar('ORIGINS'));
   ok('toml: ALLOW_LOCALHOST = "0"', tomlVar('ALLOW_LOCALHOST') === '0');
   ok('toml: the CONNECT_RATE limiter: 30 a minute', /\[\[ratelimits\]\]\s*\nname = "CONNECT_RATE"\s*\nnamespace_id = "\d+"\s*\n\s*\[ratelimits\.simple\]\s*\n\s*limit = 30\s*\n\s*period = 60/.test(t));

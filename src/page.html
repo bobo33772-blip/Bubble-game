@@ -847,6 +847,37 @@ html, body, #pg-app, #pg-app button, #pg-app input, #pg-app select, #pg-app labe
 @container (max-width: 30em) { .pg-tro-name { display: none; } }
 /* (the badge wraps under the score there: the card scrolls anyway) */
 @container (max-width: 15.5em) { .pg-best { row-gap: 0.1em; } }
+/* 출석 도장 (design/attendance.md): the title's chip beside the trophy badge (cream while today's stamp waits, so the pink coin shows), the card */
+.pg-att-btn { color: var(--cream-dim); background: rgba(255, 158, 196, 0.08); box-shadow: inset 0 0 0 1.5px rgba(255, 158, 196, 0.4); }
+.pg-att-btn[hidden] { display: none; }
+.pg-att-btn:hover { background: rgba(255, 158, 196, 0.2); }
+.pg-att-btn > span { font-size: 0.9em; }
+.pg-att-btn b { color: var(--cream); }
+.pg-att-btn.is-due { color: var(--ink); background: var(--cream); box-shadow: inset 0 0 0 2px var(--pink); }
+.pg-att-btn.is-due b { color: var(--ink); }
+/* (three things on the line now: the league's name goes first where they would wrap) */
+@container (max-width: 46em) { .pg-title-card .pg-tro-name { display: none; } .pg-title-card .pg-best { column-gap: 0.45em; } }
+@container (max-width: 26em) { .pg-title-card .pg-best-w, .pg-title-card .pg-att-btn > span, .pg-title-card .pg-tro .pg-lg { display: none; } .pg-title-card .pg-best { column-gap: 0.3em; } .pg-title-card .pg-tro { padding-inline: 0.4em; gap: 0.2em; } }
+.pg-att-card { width: 25em; max-width: 100%; overflow-y: auto; scrollbar-width: none; padding: 0.8em 1.1em 0.9em; }
+.pg-att-card::-webkit-scrollbar { display: none; }
+.pg-att-card .pg-h2 { font-size: 1.75em; margin-bottom: 0.35em; }
+.pg-att-days { list-style: none; display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.4em; margin: 0; padding: 0; }
+.pg-att-days li { position: relative; display: flex; flex-direction: column; align-items: center; gap: 0.2em; padding: 0.4em 0.1em 0.45em; border-radius: 0.7em; background: rgba(6, 22, 25, 0.55); box-shadow: inset 0 0 0 1.5px rgba(127, 220, 200, 0.2); }
+.pg-att-days li.on { background: rgba(255, 158, 196, 0.14); box-shadow: inset 0 0 0 2px var(--pink); }
+.pg-att-d { font-size: 0.82em; color: var(--mint); white-space: nowrap; }
+.pg-att-days .pg-ic { width: 2em; height: 2em; vertical-align: 0; }
+.pg-att-days b { font-family: var(--font-sign); font-weight: 400; color: var(--cream); line-height: 1.1; }
+.pg-att-days li.got .pg-ic, .pg-att-days li.got b { opacity: 0.35; }
+/* (the stamp: a tilted pink ring with a check, drawn in CSS) */
+.pg-att-days li.got::after { content: ""; position: absolute; left: 50%; top: 54%; width: 2.1em; height: 2.1em; margin: -1.05em 0 0 -1.05em; border: 0.17em solid var(--pink); border-radius: 50%; box-sizing: border-box; transform: rotate(-12deg);
+  background: linear-gradient(var(--pink), var(--pink)) no-repeat, rgba(6, 22, 25, 0.35); background-size: 0 0, auto; }
+.pg-att-days li.got::before { content: ""; position: absolute; z-index: 1; left: 50%; top: 54%; width: 0.5em; height: 0.95em; margin: -0.62em 0 0 -0.25em; border: solid var(--pink); border-width: 0 0.2em 0.2em 0; transform: rotate(38deg); }
+.pg-att-days li.is-stamp::after, .pg-att-days li.is-stamp::before { animation: pg-att-in 0.28s cubic-bezier(0.2, 1.5, 0.45, 1) backwards; }
+@keyframes pg-att-in { from { opacity: 0; scale: 2.2; } }
+@media (prefers-reduced-motion: reduce) { .pg-att-days li.is-stamp::after, .pg-att-days li.is-stamp::before { animation: none; } }
+.pg-att-msg { margin: 0.7em 0 0; color: var(--duck); text-wrap: balance; }
+.pg-att-rule { margin: 0.2em 0 0; font-size: 0.85em; color: var(--cream-dim); white-space: pre-line; text-wrap: balance; }
+.pg-att-card .pg-row { margin-top: 0.65em; }
 /* 내 기록: league row (icon, name, "다음 리그까지", the bar, the count), 2 rows of stats, the 7-league ladder, a note */
 .pg-rec-card { width: 25em; max-width: 100%; text-align: left; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 0.8em 1.1em 0.9em; }
 .pg-rec-card::-webkit-scrollbar { display: none; }
@@ -1489,15 +1520,27 @@ html.pg-sa, html.pg-sa body { overscroll-behavior: none; }
               <p class="pg-kit-line pg-kit-bubline"><b>거품</b><span id="pg-pick-bub">메아리 거품</span><span id="pg-pick-bubdesc" class="pg-kit-how">멀리 갔다가 다시 돌아와요</span></p>
             </div>
             <p class="pg-keys">←→ 캐릭터 고르기 · Enter 혼자 하기 · ↑/Z 점프 · ↓ 내려가기 · X 거품</p>
-            <p class="pg-best"><span class="pg-best-hi">최고 점수 <b id="pg-title-hi">0</b></span><button id="pg-tro" class="pg-tro" type="button"
+            <p class="pg-best"><span class="pg-best-hi"><span class="pg-best-w">최고 </span>점수 <b id="pg-title-hi">0</b></span><button id="pg-tro" class="pg-tro" type="button"
               aria-label="내 트로피 100개 · 뽀득 새내기 · 내 기록 보기"><canvas id="pg-tro-lg" class="pg-ic pg-lg" width="8" height="8" aria-hidden="true"></canvas><canvas
-              class="pg-ic pg-cup" width="8" height="8" aria-hidden="true"></canvas><b id="pg-tro-n">100</b><i id="pg-tro-cloud" class="pg-tro-cloud" hidden><svg class="pg-ic pg-cloud-ic" viewBox="0 0 8 8" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4 2h2v1H4zM1 3h2v1H1zM4 3h3v1H4zM0 4h8v2H0zM1 6h6v1H1z"/></svg></i><span id="pg-tro-name" class="pg-tro-name">뽀득 새내기</span><i id="pg-tro-new" class="pg-tro-new" hidden></i></button></p>
+              class="pg-ic pg-cup" width="8" height="8" aria-hidden="true"></canvas><b id="pg-tro-n">100</b><i id="pg-tro-cloud" class="pg-tro-cloud" hidden><svg class="pg-ic pg-cloud-ic" viewBox="0 0 8 8" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4 2h2v1H4zM1 3h2v1H1zM4 3h3v1H4zM0 4h8v2H0zM1 6h6v1H1z"/></svg></i><span id="pg-tro-name" class="pg-tro-name">뽀득 새내기</span><i id="pg-tro-new" class="pg-tro-new" hidden></i></button><button id="pg-att-btn" class="pg-tro pg-att-btn" type="button"
+              aria-label="출석 도장" hidden><canvas id="pg-att-ic" class="pg-ic" width="8" height="8" aria-hidden="true"></canvas><span>출석</span><b id="pg-att-n">+20</b></button></p>
             <div class="pg-row">
               <button id="pg-start" class="pg-btn" type="button" data-primary>혼자 하기</button>
               <button id="pg-friends-btn" class="pg-btn pg-alt" type="button">친구와 하기</button>
               <button id="pg-shop-btn" class="pg-btn pg-shopbtn" type="button" title="상점" aria-label="상점 · 비누 코인 0개"><canvas id="pg-shop-ic" class="pg-ic" width="8" height="8"
                 aria-hidden="true"></canvas><span class="pg-shopbtn-tx">상점</span><i id="pg-shop-new" class="pg-tro-new" hidden></i></button>
             </div>
+          </div>
+        </section>
+
+        <!-- 출석 도장 (design/attendance.md): opened only by the title's 출석 chip, never by itself -->
+        <section id="pg-att" class="pg-ov" aria-labelledby="pg-att-h" hidden>
+          <div class="pg-card pg-att-card">
+            <h2 class="pg-h2" id="pg-att-h">출석 도장</h2>
+            <ol id="pg-att-days" class="pg-att-days" aria-label="출석 보상"></ol>
+            <p id="pg-att-msg" class="pg-att-msg" role="status" aria-live="polite"></p>
+            <p id="pg-att-rule" class="pg-att-rule"></p>
+            <div class="pg-row"><button id="pg-att-go" class="pg-btn" type="button" data-primary>도장 찍기</button><button id="pg-att-close" class="pg-btn pg-ghost" type="button">닫기</button></div>
           </div>
         </section>
 

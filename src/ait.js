@@ -19,6 +19,12 @@
      screen(name)         Analytics.screen({log_name}) - the same name twice in a row is sent once
      back(fn)             fn: one backEvent listener until back(null); null: none (Toss's own back applies)
      close()              Screen.close() (the two-press back fallback only)
+     join                 the room code this page was opened with (a friend's invite link: Environment.initialURL), else ''
+     share(code, text)    an invite: Share.createLink(intoss://ppodeuk-bath?join=CODE, ogImageUrl OG: the link's preview
+                          picture, 1200 x 600 on the web deploy), then the phone's share sheet with text + the link
+                          -> Promise<{ok, link}> (link '': none was made; ok false: no sheet opened)
+     review()             Review.request() when this Toss app has it -> true (asked; Toss may still show nothing - its
+                          own fatigue rule, or already reviewed - and nothing waits on it), false (not supported here)
      play(on)             only on a change: awake mode on / iOS swipe back off while a game runs
      onShow(fn)           the SDK's overlay visibility (the exit modal, the game profile): fn(false) / fn(true); the
                           store is flushed before fn(false)
@@ -47,7 +53,7 @@
   const PREFIX = 'ppogeul-';
   // internal keys (never mirrored): local lseq / gen, native seq / gen / keys (native Storage cannot list its keys)
   const L_SEQ = 'pgait:lseq', L_GEN = 'pgait:gen', N_SEQ = 'pgait:seq', N_GEN = 'pgait:gen', N_KEYS = 'pgait:keys';
-  const MS = { orient: 800, load: 3000, key: 8000, keyGap: 5000, lb: 8000, quiet: 2000, latest: 20000, gap: 5000, flush: 10000, retry: 10000, resync: 10000 };
+  const MS = { orient: 800, load: 3000, key: 8000, keyGap: 5000, lb: 8000, link: 8000, quiet: 2000, latest: 20000, gap: 5000, flush: 10000, retry: 10000, resync: 10000 };
   const WHO = 'ppogeul-ait-who';
   const noop = () => {};
   const now = () => (W.performance && typeof W.performance.now === 'function' ? W.performance.now() : Date.now());
@@ -292,6 +298,21 @@
       return sub.digest('SHA-256', new TextEncoder().encode(text)).then((b) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, '0')).join('').slice(0, 16), () => '');
     } catch (e) { return Promise.resolve(''); }
   }
+  // ---- invite links. The room code in the URL the mini-app was opened with: intoss://ppodeuk-bath?join=CODE (a share
+  // link), or the QR test's intoss-private://appsintoss?_deploymentId=..&queryParams=<encoded JSON {"join":"CODE"}>
+  const LINK = 'intoss://ppodeuk-bath?join=', CODE = /^[a-z0-9]{4}$/, OG = 'https://bubble-c3ad4.web.app/og-invite.png';
+  function joinOf(url) {
+    if (typeof url !== 'string' || url.length > 4000) return '';
+    const at = url.indexOf('?'); if (at < 0) return '';
+    let v = '';
+    try {
+      const q = new URLSearchParams(url.slice(at + 1).split('#')[0]);
+      v = q.get('join') || '';
+      if (!v && q.get('queryParams')) { const o = JSON.parse(q.get('queryParams')); v = o && typeof o.join === 'string' ? o.join : ''; }
+    } catch (e) { v = ''; }
+    v = v.toLowerCase();
+    return CODE.test(v) ? v : '';
+  }
   const LB = { SUCCESS: 'ok', LEADERBOARD_NOT_FOUND: 'nf', PROFILE_NOT_FOUND: 'np', UNPARSABLE_SCORE: 'bad' };
   // make(sdk, st[, inner]): inner (boot's) receives the internal hooks the page lifecycle needs; never on PG_AIT
   function make(sdk, st, inner) {
@@ -300,6 +321,7 @@
     const sec = (o) => (o && typeof o === 'object' ? o : {});
     const Screen = () => sec(sdk.Screen), Game = () => sec(sdk.Game);
     let env = ''; try { const e = sec(sdk.Environment).environment; env = e === 'toss' || e === 'sandbox' ? e : ''; } catch (e) { env = ''; }
+    let join = ''; try { join = joinOf(sec(sdk.Environment).initialURL); } catch (e) { join = ''; }
     // ---- the game key
     const K = { st: '', hash: '', p: null, at: -1e9, fn: null, tagged: false };
     function tag(hash) {
@@ -379,6 +401,25 @@
         Promise.resolve(p).then(() => fin(true), () => fin(false));
       });
     }
+    function share(code, text) {
+      code = String(code || '').toLowerCase();
+      if (!CODE.test(code)) return Promise.resolve({ ok: false, link: '' });
+      return call(() => sec(sdk.Share).createLink({ path: LINK + code, ogImageUrl: OG }), MS.link).then((u) => {
+        if (typeof u !== 'string' || !/^https:\/\/\S+$/.test(u)) return { ok: false, link: '' };
+        return new Promise((resolve) => {
+          let done = false;
+          const t = setTimeout(() => fin(true), MS.link);             // (no answer: the sheet is open in front of the game)
+          function fin(v) { if (!done) { done = true; clearTimeout(t); resolve({ ok: v, link: u }); } }
+          let p; try { p = sec(sdk.Share).sendMessage({ message: String(text || '') + '\n' + u }); } catch (e) { fin(false); return; }
+          Promise.resolve(p).then(() => fin(true), () => fin(false));
+        });
+      });
+    }
+    function review() {
+      const R = sec(sdk.Review);
+      if (!supported(R.request)) return false;
+      try { settle(R.request()); return true; } catch (e) { return false; }
+    }
     if (inner) {
       inner.ins = (v) => { ins = v; };
       inner.exit = () => {                                            // pagehide: what this mini-app changed app-wide goes back
@@ -398,7 +439,7 @@
         try { settle(sec(sdk.Analytics).screen({ log_name: name })); } catch (e) { /* not inside Toss */ }
         return true;
       },
-      back, play, onShow,
+      back, play, onShow, join, share, review,
       close() { try { settle(Screen().close()); return true; } catch (e) { return false; } },
       insets: () => Object.assign({}, ins),
       sync: () => st.state(),
@@ -481,5 +522,5 @@
     });
   }
 
-  PG.Ait = { boot, make, store, call, FAIL, NAV, MS, supported };
+  PG.Ait = { boot, make, store, call, FAIL, NAV, MS, supported, joinOf };
 })();

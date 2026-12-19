@@ -12,7 +12,7 @@ workers_dev = true
 [vars]
 # which pages may enter which space: "<space>=<origin>", space- or comma-separated; '*' = one host label part
 # (never a dot), for the PR preview channels bubble-c3ad4--pr23-ab12cd34.web.app
-ORIGINS = "w=https://bubble-c3ad4.web.app w=https://bubble-c3ad4.firebaseapp.com w=https://bobo33772-blip.github.io p=https://bubble-c3ad4--*.web.app t=https://ppodeuk-bath.apps.tossmini.com t=https://ppodeuk-bath.private-apps.tossmini.com"
+ORIGINS = "w=https://bubble-c3ad4.web.app w=https://bubble-c3ad4.firebaseapp.com w=https://bobo33772-blip.github.io p=https://bubble-c3ad4--*.web.app t=https://ppodeuk-bath.apps.tossmini.com t=https://ppodeuk-bath.private-apps.tossmini.com t=https://ppodeuk-bath.web.tossmini.com t=https://ppodeuk-bath.private-web.tossmini.com"
 # "1": also http://localhost:<port> / 127.0.0.1 / [::1], in any space (testing against the deployed Worker); "0" when live
 ALLOW_LOCALHOST = "0"
 

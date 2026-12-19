@@ -227,6 +227,10 @@
 
   // ================================================================== the bridge's key (unit level, fake SDKs)
   async function keyUnit() {
+    const J = PG.Ait.joinOf, enc = encodeURIComponent;
+    ok('link: the room code of a share link / with other parameters / the QR test\'s queryParams', J('intoss://ppodeuk-bath?join=ab3d') === 'ab3d' && J('intoss://ppodeuk-bath/?referrer=x&join=AB3D#a') === 'ab3d' &&
+      J('intoss-private://appsintoss?_deploymentId=0198c000-68c3&queryParams=' + enc('{"join":"ab3d"}')) === 'ab3d');
+    ok('link: anything else is no code', ['', 'intoss://ppodeuk-bath', 'intoss://ppodeuk-bath?join=', 'intoss://ppodeuk-bath?join=abcde', 'intoss://ppodeuk-bath?join=<b>1', 'intoss://x?queryParams=%7B', 'intoss://x?queryParams=' + enc('{"join":5}'), null, 7].every((u) => J(u) === ''));
     const mk = (cfg) => { const FN = PGFake.make(cfg); return { FN, br: AIT.make(FN.sdk) }; };
     let { FN, br } = mk();
     FN.on('getUserKeyForGame', { v: undefined });
@@ -348,7 +352,17 @@
     ok('T4 room: the rules say 친선 경기예요: 트로피는 늘지도 줄지도 않아요 (one trophy line), then the coin and battle lines', rules[0] === TX.friendly && !rules.some((l) => /트로피 경기|1등|견습|보너스 \+/.test(l)) && rules.length >= 3, rules);
     ok('T4 room: no stake badge, no 트로피 부족 / 안 걸고 marks', !vis($('pg-room-bet')) && !/트로피 부족|안 걸고/.test($('pg-room').textContent.replace(/[\s\S]*?<\/?.*?>/g, '')), $('pg-room-bet') && $('pg-room-bet').hidden);
     noStake('T4 room (battle)'); noGoogle('T4 room');
-    ok('T4 room: the hint names the code only (no link)', NET ? true : true);
+    // 친구 초대 (design/toss.md 3.1): the button beside 코드 복사; a tap -> Toss's link to this room, then the share sheet
+    const iv = $('pg-ait-iv'), l0 = calls('Share.createLink'), m0 = calls('Share.sendMessage'), C = code.toUpperCase();
+    ok('T4 invite: the room has 친구 초대', !!iv && vis(iv) && iv.textContent === '친구 초대', iv && iv.textContent);
+    iv.click(); iv.click(); await until(() => calls('Share.sendMessage') > m0, 1500);
+    const pth = (F.calls('Share.createLink').slice(-1)[0] || [0, [{}]])[1][0].path, msg = (F.calls('Share.sendMessage').slice(-1)[0] || [0, [{}]])[1][0].message || '';
+    ok('T4 invite: one link (a double tap makes no second) to intoss://ppodeuk-bath?join=<code>', calls('Share.createLink') === l0 + 1 && pth === 'intoss://ppodeuk-bath?join=' + code.toLowerCase(), pth);
+    const og = (F.calls('Share.createLink').slice(-1)[0] || [0, [{}]])[1][0].ogImageUrl;
+    ok('T4 invite: the link carries its preview picture (https .../og-invite.png on the web deploy)', og === 'https://bubble-c3ad4.web.app/og-invite.png', og);
+    ok('T4 invite: the sheet has the line, the code and the https link - no nick, no key', calls('Share.sendMessage') === m0 + 1 && msg.indexOf(TX.link.replace('{0}', C) + '\nhttps://') === 0 && !msg.includes('토끼') && !msg.includes(HASH), msg);
+    F.on('Share.createLink', { v: () => { throw new Error('old app'); } }); iv.click(); await sleep(200);
+    ok('T4 invite: no link (an old Toss app) -> no sheet; the code text is copied instead (or the code selected)', calls('Share.sendMessage') === m0 + 1 && !iv.hasAttribute('aria-busy'));
     // the party room's rules: AIT_TX.friendly instead of 트로피는 걸지 않아요; the same account twice: AIT_TX.coin2
     MP.setOpts({ mode: 'party' }); await sleep(80);
     const pr = [...$('pg-room-rules').querySelectorAll('li')].map((l) => l.textContent);
@@ -444,6 +458,40 @@
     D.toTitle();
   }
 
+  // ================================================================== T5r 리뷰 요청 (design/toss.md 3.2)
+  async function t5r() {
+    await sleep(1300);                                   // (an ask T5's game overs set has run out by now)
+    localStorage.removeItem('ppogeul-ait-rv'); A.rvReset();
+    const r0 = calls('Review.request'), rv = () => A.rv();
+    // (a solo run from 탕 1 to game over with the best set after the start - a new game reads the saved best again)
+    const over = async (sc, hi) => { D.start(0); G.hiscore = hi; G.score = 0; G.newHi = false; G.score = sc; if (sc > hi) { G.hiscore = sc; G.newHi = true; } G.lives = 1; D.hitPlayer(0); D.step(120); await sleep(60); };   // (as addScore marks a new best)
+    await over(100, 0); D.toTitle(); await over(200, 0); await sleep(1400);
+    ok('T5r review: two finished games with new bests -> no ask yet (from the 3rd game on)', calls('Review.request') === r0 && rv().n === 2, rv());
+    D.toTitle(); await over(300, 99999); await sleep(1400);
+    ok('T5r review: the 3rd game, no new best -> no ask (a happy end only)', calls('Review.request') === r0 && rv().n === 3, rv());
+    D.toTitle(); await over(400, 0);
+    ok('T5r review: a new best -> not at once (the result first)', calls('Review.request') === r0);
+    await sleep(1400);
+    ok('T5r review: ... one Review.request 1.2 s after the card shows; n 4, k 1', calls('Review.request') === r0 + 1 && rv().n === 4 && rv().k === 1 && rv().t > 0, rv());
+    D.toTitle(); await over(500, 0); await sleep(1400);
+    ok('T5r review: once a page load', calls('Review.request') === r0 + 1 && rv().n === 5, rv());
+    D.toTitle(); A.rvReset(); await over(600, 0); await sleep(1400);
+    ok('T5r review: a new page load inside 14 days -> no ask', calls('Review.request') === r0 + 1 && rv().k === 1, rv());
+    D.toTitle(); localStorage.setItem('ppogeul-ait-rv', JSON.stringify({ n: 6, t: 0, k: 1 })); A.rvReset();
+    await over(700, 0); D.toTitle(); await sleep(1400);
+    ok('T5r review: the card gone within 1.2 s -> no ask, the chance kept for a later happy end', calls('Review.request') === r0 + 1 && !rv().asked && rv().k === 1, rv());
+    localStorage.setItem('ppogeul-ait-rv', JSON.stringify({ n: 9, t: 0, k: 3 })); A.rvReset();
+    await over(800, 0); await sleep(1400);
+    ok('T5r review: asked 3 times already -> never again', calls('Review.request') === r0 + 1, rv());
+    D.toTitle(); localStorage.removeItem('ppogeul-ait-rv'); A.rvReset();
+    F.sup['Review.request'] = false;
+    localStorage.setItem('ppogeul-ait-rv', JSON.stringify({ n: 5, t: 0, k: 0 }));
+    await over(900, 0); await sleep(1400);
+    ok('T5r review: an older Toss app (not supported) -> no call, nothing counted as asked', calls('Review.request') === r0 + 1 && rv().k === 0, rv());
+    F.sup['Review.request'] = true;
+    D.toTitle(); localStorage.removeItem('ppogeul-ait-rv'); A.rvReset();
+  }
+
   // ================================================================== T6 back, play, sound, screen logs
   async function t6() {
     D.toTitle(); await sleep(50);
@@ -475,6 +523,17 @@
     const hubOn = MP.state().overlay === 'hub';
     F.fire('backEvent'); await sleep(60);
     ok('T6 back (hub): closeHub -> the title', hubOn && MP.state().overlay === 'title', [hubOn, MP.state().overlay]);
+    // 출석 도장: never by itself; the chip opens it, the stamp pays today's bonus once, back closes it
+    TR.today(20261001); D.shop.set({ bd: 0, bs: 0 }); D.toTitle(); await sleep(30);
+    const ab = $('pg-att-btn'), due = ab.textContent, b0 = D.shop.state().co;
+    ok('T6 att: the title shows the chip 출석+20 (due), the card is closed', vis(ab) && due === '출석+20' && ab.classList.contains('is-due') && !vis($('pg-att')), due);
+    click('pg-att-btn'); await sleep(60);
+    ok('T6 att: the card: five days, today marked, 도장 찍기', MP.state().overlay === 'att' && $('pg-att-days').children.length === 5 && $('pg-att-days').children[0].classList.contains('on') && vis($('pg-att-go')) && /20개/.test($('pg-att-msg').textContent), $('pg-att-msg').textContent);
+    click('pg-att-go'); await sleep(40);
+    ok('T6 att: 도장 찍기 -> +20 at once, the button gone, tomorrow named', D.shop.state().co === b0 + 20 && !vis($('pg-att-go')) && $('pg-att-msg').textContent === '비누 코인 20개를 받았어요! 오늘 출석 완료! 내일 오면 +25' && $('pg-att-days').children[0].classList.contains('got'), [D.shop.state().co - b0, $('pg-att-msg').textContent]);
+    F.fire('backEvent'); await sleep(60);
+    ok('T6 back (att): the title again; the chip says 출석1일, no longer due', MP.state().overlay === 'title' && ab.textContent === '출석1일' && !ab.classList.contains('is-due'), ab.textContent);
+    TR.today(null);
     // 내 기록
     TR.openRec(); await sleep(30);
     F.fire('backEvent'); await sleep(30);
@@ -528,7 +587,7 @@
     const ge = got[0] === 'title' ? got.slice(1) : got;
     ok('T6 screens: title -> solo -> over -> title -> friends' + (NET ? ' -> room -> friends' : '') + ' -> title -> rec -> title, each once, nothing else', JSON.stringify(ge) === JSON.stringify(want), got);
     ok('T6 screens: only log_name, no other parameter, no key / nick / score', F.calls('Analytics.screen').every((c) => Object.keys(c[1][0]).join() === 'log_name' && /^[a-z]+$/.test(c[1][0].log_name)));
-    ok('T6 screens: about one log per overlay change (far below 3,000 a minute)', screens().length < 80, screens().length);
+    ok('T6 screens: about one log per overlay change (far below 3,000 a minute)', screens().length < 130, screens().length);   // (T5r alone ends 10 runs: ~30)
   }
   async function bonusSolo() {
     TR.today(20260101);
@@ -607,6 +666,7 @@
       } else if (scene === 'over') { click('pg-start'); await sleep(100); G.lives = 1; D.hitPlayer(0); D.step(120); await sleep(800); }
       else if (scene === 'hub') { click('pg-shop-btn'); await sleep(300); }
       else if (scene === 'rec') { localStorage.setItem('ppogeul-ait-lb', '{"ok":1200,"p":0}'); TR.openRec(); await sleep(300); }
+      else if (scene === 'att') { D.toTitle(); D.shop.set({ bd: D.shop.dayAdd(TR.state().today || +new Date().toLocaleDateString('sv').replace(/-/g, ''), -1), bs: 2 }); click('pg-att-btn'); await sleep(300); }
       else if (scene === 'rot') { await sleep(300); }
       else if (scene === 'listing') {
         // (the console's 가로 스크린샷, tools/make-listing.js: a 4-animal battle - the cat in the penguin's bubble, the duck
@@ -633,11 +693,11 @@
         if (r.bottom <= 0 || r.top >= vh) continue;        // (scrolled out of a panel)
         const clip = el.closest('.pg-panel, .pg-ov, .pg-card'); if (clip && clip.scrollHeight > clip.clientHeight + 2) { const cr = rectOf(clip); if (r.top < cr.top - 1 || r.bottom > cr.bottom + 1) continue; }
         // (the stick zone is the whole empty column, edge to edge: a touch area - the stick itself is drawn inside the
-        // Safe Area; the title's trophy badge is a slim line with a taller tap area of its own, page.html .pg-tro)
+        // Safe Area; the title's trophy badge and 출석 chip are slim lines with a taller tap area of their own, page.html .pg-tro)
         if (el.id === 'pg-stick-zone') continue;
         if (over(r, cap)) say('a control under the 더보기 / X box', el, r);
         if (r.left < I.left - 1 || r.right > vw - I.right + 1) say('a control outside the Safe Area', el, r);
-        if (el.id !== 'pg-tro' && !el.closest('.pg-seg, .pg-pick, #pg-room-players, .pg-hub') && (r.width < 32 || r.height < 32) && el.tagName === 'BUTTON') say('a button under 32 px', el, r);
+        if (!el.classList.contains('pg-tro') && !el.closest('.pg-seg, .pg-pick, #pg-room-players, .pg-hub') && (r.width < 32 || r.height < 32) && el.tagName === 'BUTTON') say('a button under 32 px', el, r);
       }
       const scr = $('pg-screen');
       if (scr && vis(scr) && ['play', 'pause', 'title', 'over', 'count'].includes(scene)) {
@@ -670,6 +730,7 @@
     await t4();
     await bonusSolo();
     await t5();
+    await t5r();
     await t6();
     await screenLog();
     await keyUnit();

@@ -198,6 +198,22 @@
     SH.set({ bd: 20311018, bs: 4 }); T.today(20261010);
     const fut = SH.give(6, true);
     ok('day: a bonus day 5 years ahead (a wrong clock) is forgotten: the bonus pays at streak 1, today stored', fut.bonus === 20 && S().bd === 20261010 && S().bs === 1, [fut, S().bd, S().bs]);
+    // 출석 도장 (design/attendance.md): the same bonus, taken by the stamp - never twice, never on top of the first game
+    fresh(20261001, true);
+    const due = SH.att(), c0 = S().co, s1 = SH.stamp(), dn = SH.att(), g1 = SH.give(6, true), s2 = SH.stamp();
+    ok('att: due on day 1 (+20); the stamp pays 20 at once', due.on && !due.done && due.day === 1 && due.n === 20 && s1.give === 20 && S().co === c0 + 26 && dn.done && dn.next === 25, [due, s1, dn, S().co - c0]);
+    ok('att: ... the first game after it pays no second bonus, a second stamp nothing', g1.bonus === 0 && g1.give === 6 && s2.give === 0 && S().bd === 20261001 && S().bs === 1, [g1, s2]);
+    T.today(20261002); const d2 = SH.att(), g2 = SH.give(6, true), a2 = SH.att();
+    ok('att: day 2 not stamped: the first game pays its 25 as before, the stamp is done with it', !d2.done && d2.day === 2 && d2.n === 25 && g2.bonus === 25 && a2.done && a2.day === 2 && SH.stamp().give === 0, [d2, g2, a2]);
+    const seq = []; for (const d of [20261003, 20261004, 20261005, 20261006]) { T.today(d); seq.push(SH.stamp().give); }
+    T.today(20261009); const brk = SH.att();
+    ok('att: 30, 35, 40, 40; two days missed -> day 1 again', same(seq, [30, 35, 40, 40]) && !brk.done && brk.day === 1 && brk.n === 20, [seq, brk]);
+    SH.set({ bd: 20311018, bs: 4 }); const far = SH.att(), fs = SH.stamp();
+    ok('att: a bonus day from a wrong clock is forgotten (due, day 1)', !far.done && far.day === 1 && fs.give === 20 && S().bd === 20261009 && S().bs === 1, [far, fs]);
+    T.today(20261008); const bk = SH.att();
+    ok('att: the clock set back one day: still done, no second stamp', bk.done && SH.stamp().give === 0, bk);
+    SH.set({ ce: 99990 + S().sp }); T.today(20261010); const mx = SH.stamp();
+    ok('att: the balance stops at 99,999', mx.give === 9 && mx.now === 99999, mx);
     ok('day: month and year edges (the local calendar)', SH.dayAdd(20261031, 1) === 20261101 && SH.dayAdd(20270101, -1) === 20261231 && SH.dayAdd(20280229, 1) === 20280301);
     // the soft cap: 400 a day at full rate, then halves (floor, at least 1); the raw coins count
     fresh(20261011);

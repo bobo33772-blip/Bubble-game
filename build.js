@@ -10,6 +10,7 @@
 //   deploy/sw.js                  src/pwa/sw.js with this build's hash, app shell and CDN list filled in
 //   deploy/icons/*.png            copied from src/pwa/icons (drawn from the game's pixel art by tools/make-icons.js)
 //   deploy/privacy.html           src/pwa/privacy.html as it is: the 개인정보처리방침 (the Microsoft Store's privacy URL)
+//   deploy/og-invite.png          src/pwa/og-invite.png as it is: the Toss invite link's preview picture (1200 x 600)
 //   C:/Temp/bogeul/deploy/        a copy of those files for tools/pwa-check.js (served over http: no workers on file://)
 //   C:/Temp/bogeul/preview.html   a local preview mimicking the artifact skeleton (headless Chrome)
 //   C:/Temp/bogeul/test-<name>.html for every src/tests/<name>.js driver (page + driver)
@@ -322,7 +323,11 @@ const swOf = (build) => swSrc.replace("'__PG_BUILD__'", () => JSON.stringify(bui
 // static page copied as it is; not in SHELL (the worker leaves it alone: it only answers the root page)
 const privacy = fs.readFileSync(path.join(pwaDir, 'privacy.html'), 'utf8');
 if (/[[[^]]+]]/.test(privacy)) console.warn('NOTE src/pwa/privacy.html still has a blank to fill in: ' + privacy.match(/[[[^]]+]]/g).join(' '));
-const deployFilesOf = (build) => [['index.html', deployOf(build, fbConf, '', RELAY)], ['manifest.webmanifest', manifestText], ['sw.js', swOf(build)], ...icons.map((i) => [i.src, i.buf]), ['privacy.html', privacy]];
+// og-invite.png: the 앱인토스 invite link's preview picture (src/ait.js OG -> Share.createLink's ogImageUrl, 1200 x 600;
+// node tools/make-listing.js --og draws it) - copied as it is, not in SHELL
+const ogInvite = fs.readFileSync(path.join(pwaDir, 'og-invite.png'));
+if (ogInvite.readUInt32BE(0) !== 0x89504e47 || ogInvite.readUInt32BE(16) !== 1200 || ogInvite.readUInt32BE(20) !== 600) throw new Error('src/pwa/og-invite.png is not a 1200x600 PNG (node tools/make-listing.js --og)');
+const deployFilesOf = (build) => [['index.html', deployOf(build, fbConf, '', RELAY)], ['manifest.webmanifest', manifestText], ['sw.js', swOf(build)], ...icons.map((i) => [i.src, i.buf]), ['privacy.html', privacy], ['og-invite.png', ogInvite]];
 // the build hash: every byte of every file (made with a placeholder id) - any change makes a new worker, so installed
 // apps take the new deploy on their next online start
 const hash = crypto.createHash('sha256');
