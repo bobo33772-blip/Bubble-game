@@ -372,7 +372,8 @@ async function checkNet() {
     g.setState({ v: 3, x: 2 });
     g.send(h.selfId, { t: 'hi', n: 'x' });
     const t0 = Date.now();
-    while ((!got.state || !got.msg) && Date.now() - t0 < 3000) await new Promise((r) => setTimeout(r, 10));
+    // (the first state goes out at once, the second - inside the 30 ms window - after it as the latest: wait for that one)
+    while ((!got.state || got.state[1].x !== 2 || !got.msg) && Date.now() - t0 < 3000) await new Promise((r) => setTimeout(r, 10));
     if (!got.msg || got.msg[0] !== g.selfId || !got.msg[1] || got.msg[1].t !== 'hi') bad(`send() did not reach the host: ${JSON.stringify(got.msg)}`);
     if (!got.state || got.state[0] !== g.selfId || got.state[1].x !== 2) bad(`setState() did not reach the host: ${JSON.stringify(got.state)}`);
     const pl = h.peers();
