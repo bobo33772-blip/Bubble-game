@@ -352,7 +352,34 @@
     ok('rapid room: no page errors', R.F.every((f) => !f.errors.length), R.F.map((f) => f.errors));
   }
 
+  // 배틀 재미 online (design/battle-fun.md): the host's 복수 mark (row [26]) reaches the guest's screen, the host's
+  // 열탕 (g.ht) turns on there too, and once the water has risen the guest's own body on the floor is burned (its own
+  // hit claim -> the host stuns it), as is the host's
+  async function funRoom() {
+    if (ONLY.length && !ONLY.includes('fun')) return;
+    const R = await room(2, {}, ['duck', 'cat']);
+    if (!ok('fun room: 2-player battle playing', R.playing)) return;
+    const [H, A] = R.F, sa = slotOf(A), sh = slotOf(H);
+    P(H, sa).nem = sh;
+    ok('fun: the host\'s 복수 mark (the guest wants the host) reaches the guest\'s screen', !!(await until(() => me(A) && me(A).nem === sh, 3000)), me(A) && me(A).nem);
+    H.D.setTimeLeft(31);
+    ok('fun: the 열탕 turns on on the guest\'s screen too', !!(await until(() => A.G.battle && A.G.battle.hot, 4000)), A.G.battle && A.G.battle.left);
+    await until(() => A.G.battle && A.G.battle.left <= 1800 - 200 && H.G.battle.left <= 1800 - 200, 6000);
+    let stA = false, stH = false;
+    for (let k = 0; k < 120 && !(stA && stH); k++) {
+      hold(H);
+      if (!stA) { A.D.setPlayer(60, FLOOR, sa); const p = me(A); if (p) p.invuln = 0; }
+      if (!stH) { H.D.setPlayer(180, FLOOR, sh); const q = P(H, sh); if (q) q.invuln = 0; }
+      await sleep(16);
+      stA = stA || (P(H, sa).stunT | 0) > 0; stH = stH || (P(H, sh).stunT | 0) > 0;
+    }
+    ok('fun: in the risen water the guest (its own claim) and the host are both burned (stunned on the host)', stA && stH, { stA, stH, left: H.G.battle.left });
+    ok('fun room: no page errors', R.F.every((f) => !f.errors.length), R.F.map((f) => f.errors));
+  }
+
   (async () => {
+    try { await funRoom(); } catch (e) { fail++; log('BNET error ' + (e && e.stack || e)); }
+    dropAll();
     try { await lagRoom(); } catch (e) { fail++; log('BNET error ' + (e && e.stack || e)); }
     dropAll();
     try { await capRoom(); } catch (e) { fail++; log('BNET error ' + (e && e.stack || e)); }

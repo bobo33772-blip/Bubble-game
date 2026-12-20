@@ -214,6 +214,14 @@ window.PG = window.PG || {};
   const PTRAP_FRAMES = 240, PTRAP_MASH = 12.5, KO_PTS = 500, KO_WAIT = 90, KO_INV = 150, START_INV = 150;
   const STUN_FRAMES_P = 60, STUN_PTS = 100, STUN_INV = 30, INTRUDE_LEFT = 90 * 60, INTRUDE_PTS = 1500;
   const COUNT_FRAMES = 180, PODIUM_LOCK = 60;
+  // 배틀 재미 (12-20, design/battle-fun.md): 복수 - a KO on the one who last KO'd me pays REV_PTS more (p.nem: that
+  // slot, its mark over them on my screen) - and the KO streak banners (p.streak: KOs since my last KO'd); 막판 열탕 - the
+  // last HOT_LEFT of a real battle at least HOT_MIN long (never 파티) the floor sinks under boiling water (risen over
+  // HOT_RISE from the floor top HOT_FLOOR to HOT_Y; it burns - a stun, like a monster - only once risen) and every point
+  // won counts double
+  const REV_PTS = 300, HOT_LEFT = 30 * 60, HOT_MIN = 60 * 60, HOT_RISE = 180, HOT_FLOOR = PF_BOT - TS, HOT_Y = PF_BOT - TS - 10, HOT_SLACK = 2;
+  const STREAK_TX = ['', '', '더블 뽀득!', '트리플 뽀득!'], STREAK_TOP = '뽀득 폭주!';
+  const BATTLE_FUN_TEXT = '복수 성공! ' + STREAK_TX.join(' ') + ' ' + STREAK_TOP + ' 연속 KO 열탕! 바닥이 끓어요 · 이제 점수 2배!';
   const BOSS_TYPES = Object.keys(BOSS_DEF);
   // ---- v4 trophies (트로피, design/trophies.md): the constants live up here - REQUIRED / SPR_SIZE and the font warm-up
   // read them at load (the trophy code itself is its own section after the word pops)
@@ -497,7 +505,7 @@ window.PG = window.PG || {};
     ' ' + STAT_NAMES.join(' ') + ' 특기: 거품: ' + OFF_LINE + ' 내 특기: 5점 중 3점' +
     // (AMMO: the battle room's magazine line, its rule; the kit card's aria text)
     ' 배틀 거품 발 · 장전 초 . ' + AMMO_RULE + ' 연사 ' + RAPID_RULE +
-    ' 혼자 하기 친구와 하기 같이 하기 배틀 보스 난입! 뽀득 KO! 냥! 시작! 결과 발표 한 판 더 로비로 MVP 점 때 구조 위 KO 살아났다! 다 함께 덕분에 목욕탕이 뽀득뽀득해졌어요 1234' +
+    ' ' + BATTLE_FUN_TEXT + ' 혼자 하기 친구와 하기 같이 하기 배틀 보스 난입! 뽀득 KO! 냥! 시작! 결과 발표 한 판 더 로비로 MVP 점 때 구조 위 KO 살아났다! 다 함께 덕분에 목욕탕이 뽀득뽀득해졌어요 1234' +
     // (online panels / messages)
     ' 친구 기기와 연결하지 못했어요 같은 와이파이에서 해 보거나 잠시 뒤 다시 해 주세요' +
     ' 내 이름 방 만들기 코드로 참여 열린 방 뒤로 방 코드 복사했어요 내 캐릭터 게임 설정 준비 취소 나가기 방장 빈 자리 경기장 랜덤 시간 분 능력 끄기 켜기' +
@@ -1749,6 +1757,7 @@ window.PG = window.PG || {};
   // score's), a battle keeps only the personal ones
   function addScore(n, pl) {
     if (G.attract || G.party) return; // (a party's p.score is its points total: the sequencer alone sets it)
+    if (n > 0 && hotOn()) n *= 2; // (막판 열탕: points won count double - a stun's -100 stays)
     if (!pl && G.players.length === 1) pl = G.players[0];
     if (pl) pl.score = Math.max(0, pl.score + n);
     if (G.gameMode === 'battle') return;
@@ -1783,6 +1792,7 @@ window.PG = window.PG || {};
     }
   }
   function popup(x, y, txt, scale, color, combo) {
+    if (typeof txt === 'number' && txt > 0 && hotOn()) txt *= 2; // (막판 열탕: a number pop is the points it pays - doubled as addScore)
     const q = { x: clamp(x, 20, W - 20), y: clamp(y, PF_TOP + 12, PF_BOT - 12), txt: String(txt), scale: scale || 1, color: color || '#ffffff', combo: combo || '', t: 0 };
     G.pops.push(q);
     if (NET.rec) netEv('p', Math.round(q.x), Math.round(q.y), q.txt, q.scale, q.color, q.combo);
@@ -3849,6 +3859,7 @@ window.PG = window.PG || {};
     const b = G.boss;
     if (b && b.state === 'fight' && overlap(p.x + 4, p.y + 4, 8, 11, b.x + 5, b.y + 6, 22, 24)) return true;
     for (const h of G.hazards) if (!h.dead && hazardHits(h, p)) return true;
+    const hw = hotBurn(); if (hw !== null && p.y + 15 > hw + HOT_SLACK) return true; // (막판 열탕: feet in the boiling water)
     return false;
   }
   // the capybara's hot-water shield takes one hit
@@ -4270,10 +4281,15 @@ window.PG = window.PG || {};
     v.trap = null; v.koT = KO_WAIT; v.koed++; v.vx = 0; v.vy = 0; v.power = null; v.shield = 0;
     clearMoves(v); bumpEp(v);
     by.kos++;
-    addScore(KO_PTS, by);
+    // (복수: by KO'd the one who last KO'd it - +REV_PTS and its mark goes; v now wants by. The streak: by's KOs in a row)
+    const rev = by.nem === v.slot, pts = KO_PTS + (rev ? REV_PTS : 0);
+    if (rev) by.nem = -1;
+    v.nem = by.slot; v.streak = 0; by.streak = (by.streak | 0) + 1;
+    addScore(pts, by);
     const cx = b.x + 8, cy = b.y + 8;
-    wordPop(cx, cy - 10, '뽀득 KO!', by.color);
-    popup(cx, cy - 2, KO_PTS, 1, by.color);
+    wordPop(cx, cy - 10, rev ? '복수 성공!' : '뽀득 KO!', by.color);
+    popup(cx, cy - 2, pts, 1, by.color);
+    if (by.streak >= 2) queueBanner(STREAK_TX[by.streak] || STREAK_TOP, nameOf(by) + ' ' + by.streak + '연속 KO', 75, 'ticket low');
     burst(cx, cy, 16, [v.color, '#ffffff', '#ffe36b'], 2, 18); burst(cx, cy, 8, STAR_COLS, 1.4, 16);
     shake(3);
     Snd.sfx('ko');
@@ -4281,8 +4297,10 @@ window.PG = window.PG || {};
   // back in after a KO: a safe spawn (no enemy / boss right there), then the one farthest from the rivals; blinking
   // for 2.5 s (or until it blows a bubble)
   function respawnBattle(pl) {
-    const sps = (LV.players || [LV.player]).filter(Boolean);
-    let best = sps[pl.slot] || sps[0], bd = -Infinity;
+    const hw = hotLevel(), all = (LV.players || [LV.player]).filter(Boolean);
+    // (막판 열탕: never back in on the sunk floor - its feet line PF_TOP + (row + 1) * TS)
+    const dry = hw === null ? all : all.filter((sp) => PF_TOP + (sp.row + 1) * TS <= hw), sps = dry.length ? dry : all;
+    let best = (hw === null && sps[pl.slot]) || sps[0], bd = -Infinity;
     for (const sp of sps) {
       const x = sp.col * TS - 4, y = (sp.row + 1) * TS;
       let d = 1e9;
@@ -4330,7 +4348,7 @@ window.PG = window.PG || {};
     // same place (mirror pairs stay together: a 1v1 is always corner vs corner); everyone blinks for 2.5 s after 시작!
     const pss = LV.players || [];
     const rot = (G.matchNo | 0) % 2 ? [2, 3, 0, 1] : [0, 1, 2, 3];
-    for (const pl of G.players) { placePlayer(pl, pss[rot[pl.slot]] || spawnOf(pl.slot)); pl.invuln = START_INV; }
+    for (const pl of G.players) { placePlayer(pl, pss[rot[pl.slot]] || spawnOf(pl.slot)); pl.invuln = START_INV; pl.nem = -1; pl.streak = 0; }
     const total = clamp(Math.round((+G.opts.time || 3) * 3600), 600, 5 * 3600);
     G.battle = { arena: i, total, left: total, intruded: false, enemyT: BATTLE_RESPAWN, powerT: BATTLE_POWER_EVERY };
     const sps = LV.enemySpawns || [], mon = G.opts.monsters !== false;
@@ -4367,6 +4385,7 @@ window.PG = window.PG || {};
       if (cue && bt.left === 600) showBanner('10초 남았어요!', '', 60, 'hurry');
     }
     if (G.mini) { miniTick(ins); return; } // (파티: the minigame's own frame - no enemies, power-ups or intruder)
+    if (!bt.hot && !G.party && bt.total >= HOT_MIN && bt.left <= HOT_LEFT && bt.left > 0) startHot(bt);
     if (!bt.intruded && G.opts.intrusion !== false && bt.left <= INTRUDE_LEFT && bt.left > 0) intrude();
     const up = G.enemies.filter((e) => e.state !== 'dead' && !e.minion).length;
     // (몬스터 출현 off: nobody comes back - bt.enemyT simply stops counting)
@@ -4375,6 +4394,59 @@ window.PG = window.PG || {};
       bt.powerT = BATTLE_POWER_EVERY;
       // power-ups float down the middle (onto the centre floaters / stage / lid, equally far from every spawn)
       if (!G.pickup) spawnPickup(POWER_TYPES[ri(0, POWER_TYPES.length - 1)], ri(13 * TS, 19 * TS), CEIL_Y + 16);
+    }
+  }
+  // ---- 막판 열탕 (battle-fun 3): the host turns it on (bt.hot, the snapshot's g.ht); every page draws the water and
+  // judges its own animals from the battle clock it has (a guest: the host's)
+  function startHot(bt) {
+    bt.hot = true;
+    showBanner('열탕!', '바닥이 끓어요 · 이제 점수 2배!', 120, 'hurry');
+    Snd.sfx('scald_warn'); setMusic('hurry');
+  }
+  const hotOn = () => G.gameMode === 'battle' && !G.party && !!G.battle && !!G.battle.hot;
+  // the surface y while it is on (rising from the floor top for HOT_RISE), else null
+  function hotLevel() {
+    if (!hotOn()) return null;
+    const t = HOT_LEFT - G.battle.left; if (t < 0) return null;
+    return HOT_FLOOR - Math.min(1, t / HOT_RISE) * (HOT_FLOOR - HOT_Y);
+  }
+  // the surface once risen (it burns from then on), else null
+  const hotBurn = () => (hotOn() && HOT_LEFT - G.battle.left >= HOT_RISE ? HOT_Y : null);
+  // the boiling water over the floor (in front of the animals): a pink band under a rolling pale surface line, bubbles
+  // coming up and popping and wisps of steam over it - all from G.frame (nothing to keep)
+  function hotDraw() {
+    const wl = hotLevel(); if (wl === null || G.mode === 'podium') return;
+    const y = Math.round(wl), boil = hotBurn() !== null;
+    ctx.fillStyle = 'rgba(255,92,128,0.42)'; ctx.fillRect(WALL_L, y + 1, WALL_R - WALL_L, PF_BOT - y - 1);
+    for (let x = WALL_L; x < WALL_R; x++) {
+      const dy = Math.round(Math.sin((x + G.frame * (boil ? 0.9 : 0.4)) / 3.5) * (boil ? 1 : 0.6));
+      ctx.fillStyle = '#fff0f4'; ctx.fillRect(x, y + dy, 1, 1);
+      ctx.fillStyle = '#ff8fb0'; ctx.fillRect(x, y + dy + 1, 1, 1);
+    }
+    if (!boil) return;
+    for (let i = 0; i < 14; i++) {
+      const ph = (G.frame + i * 29) % 48, bx = WALL_L + 6 + ((i * 53) % (WALL_R - WALL_L - 12));
+      if (ph < 36) { const by = Math.round(PF_BOT - 6 - (PF_BOT - 6 - (y + 3)) * (ph / 36)); ctx.fillStyle = '#ffffff'; ctx.fillRect(bx, by, 2, 2); }
+      else { ctx.globalAlpha = 1 - (ph - 36) / 12; ctx.fillStyle = '#ffffff'; ctx.fillRect(bx - 1, y - 2 - ((ph - 36) >> 1), 1, 1); ctx.fillRect(bx + 2, y - 3 - ((ph - 36) >> 1), 1, 1); ctx.globalAlpha = 1; }
+    }
+  }
+  // 복수 표시: the anger mark (💢) beside the head of the one who last KO'd me - right of it, left by the right wall -,
+  // pulsing (online: mine only; one screen: every animal's, in its own colour)
+  const REV_MARK = ['..x...x..', '..x...x..', 'xxx...xxx', '.........', '.........', '.........', 'xxx...xxx', '..x...x..', '..x...x..'];
+  const revArt = new Map();
+  function drawRevMarks() {
+    if (G.gameMode !== 'battle' || G.party || !tagsOn() || G.mode === 'podium') return;
+    const shown = new Map();
+    for (const v of G.players) {
+      if (!(v.nem >= 0) || (G.online && !isMe(v))) continue;
+      const t = G.players.find((q) => q.slot === v.nem); if (!t || t.out || t.koT > 0) continue;
+      const col = G.online ? '#ff4d4d' : v.color, k = shown.get(t.slot) | 0; shown.set(t.slot, k + 1);
+      let c = revArt.get(col);
+      if (!c) { c = mk(11, 11); const x = c.getContext('2d'); x.translate(1, 1); pixelRows(x, REV_MARK, { x: col }, '#2a0f1c'); revArt.set(col, c); }
+      ctx.globalAlpha = 0.7 + 0.3 * Math.sin(G.frame * 0.2);
+      const mx = t.x + 15 + k * 10 > WALL_R - 11 ? t.x - 10 - k * 10 : t.x + 15 + k * 10;
+      ctx.drawImage(c, Math.round(mx), Math.round(t.y - 5));
+      ctx.globalAlpha = 1;
     }
   }
   // "보스 난입!": a weaker boss (half soap, 1 HP) of a random kind drops into the arena at 1:30 left, centred on the
@@ -14415,7 +14487,7 @@ window.PG = window.PG || {};
     const bt = G.battle, left = bt ? bt.left : 0;
     const secs = Math.ceil(left / 60), m = Math.floor(secs / 60), s = secs % 60;
     const warn = secs <= 10 && ((G.frame >> 3) & 1);
-    text(m + ':' + (s < 10 ? '0' : '') + s, 128, 1, warn ? '#ff7a6b' : '#fbf0d9', { align: 'center', scale: 2, shadow: '#16363a' });
+    text(m + ':' + (s < 10 ? '0' : '') + s, 128, 1, warn ? '#ff7a6b' : hotOn() ? '#ff9eb8' : '#fbf0d9', { align: 'center', scale: 2, shadow: '#16363a' }); // (막판 열탕: pink)
     // (distinction §2.8: by seat - x0 = [1, 53, 153, 205][slot], 50 wide, the timer stays in 105-151)
     const X = [1, 53, 153, 205];
     let lead = 0; for (const p of G.players) lead = Math.max(lead, p.score);
@@ -14560,6 +14632,7 @@ window.PG = window.PG || {};
     if (!stage) for (let k = G.players.length - 1; k >= 0; k--) drawPosed(G.players[k]);
     drawWater();
     miniDraw(true);  // (파티: the rising water over the animals, the free crown in front)
+    hotDraw();       // (막판 열탕: the boiling water over the floor, in front of the animals)
     drawMarkers(true); // (the ripples beside floating animals, markers on a water surface)
     drawIce();
     for (const b of G.bubbles) drawBubble(b);
@@ -14583,7 +14656,7 @@ window.PG = window.PG || {};
       text(q.txt, q.x, q.y, q.color, { align: 'center', scale: q.scale, outline: '#2a0f1c' });
     }
     if (stage) drawPartyWin();
-    else if (!inTrans) { drawMeSpot(); drawMagFeet(); drawTagArrows(); }
+    else if (!inTrans) { drawMeSpot(); drawMagFeet(); drawTagArrows(); drawRevMarks(); }
     if (inTrans && G.trans) drawDoors(G.trans.door);
     if (G.mode === 'card' || (G.mode === 'paused' && G.pausedFrom === 'card')) drawDoors(1); // (파티: the doors stay shut over the next arena while its card shows)
     ctx.restore();
@@ -16751,7 +16824,7 @@ window.PG = window.PG || {};
       return [p.slot, p.ep | 0, r1(p.x), r1(p.y), Math.round(p.vx * 10), Math.round(p.vy * 10), p.facing < 0 ? -1 : 1, fl,
         p.score | 0, p.kills | 0, p.revives | 0, p.kos | 0, p.koed | 0, p.invuln | 0, p.stunT | 0, p.shield | 0,
         p.power ? POWER_TYPES.indexOf(p.power.type) : -1, p.power ? p.power.t | 0 : 0,
-        p.ghost ? p.ghost.t | 0 : -1, p.trap ? Math.round(p.trap.prog) : -1, p.trap && p.trap.b ? p.trap.b.id : 0, p.koT | 0, p.dieT | 0, p.rank | 0].concat(ammoRow(p));
+        p.ghost ? p.ghost.t | 0 : -1, p.trap ? Math.round(p.trap.prog) : -1, p.trap && p.trap.b ? p.trap.b.id : 0, p.koT | 0, p.dieT | 0, p.rank | 0].concat(ammoRow(p), [p.nem >= 0 ? p.nem : -1]);
     });
   }
   const R0 = Math.round;
@@ -16820,6 +16893,7 @@ window.PG = window.PG || {};
     if (G.ticketFlash > 0) g.tf = G.ticketFlash;
     const mu = MUSICS.indexOf(G.music); if (mu > 0) g.mu = mu;
     if (G.battle) g.tl = G.battle.left;
+    if (G.battle && G.battle.hot) g.ht = 1; // (막판 열탕: on - an older guest ignores it)
     if (G.mode === 'transition') g.tr = [G.transT, G.trans ? G.trans.next : 0];
     if (G.mode === 'podium' && G.podium) { g.pd = G.podium.order.slice(); g.pt = G.podium.t; if (G.gameMode === 'battle') g.te = G.podium.te | 0; }
     // (파티 6.4: ak - G.arena indexes PARTY_ARENAS; pa the sequencer; mg the minigame; pl the podium's places)
@@ -17006,7 +17080,7 @@ window.PG = window.PG || {};
     G.hurry = !!g.hu; G.stampFlash = nInt(g.sf, 0, 300, 0); G.ticketFlash = nInt(g.tf, 0, 300, 0);
     NET.el = nInt(g.el, 60, 2000, EMPTY_LIFE); // (the host's floating-empty life: emptyLife, the blink)
     NET.hostLc = g.lc === 1; NET.hostAm = g.am === 1; NET.shotCap = nInt(g.sc, 0, 9, 0); // (no lc: an older host - no claims; g.sc: only an older host's in-flight cap)
-    G.battle = arena ? { left: Math.max(0, nInt(g.tl, 0, 1e7, 0) - (ph === 'playing' && !miniHeldWire(g) ? el : 0)), total: g.m === 'p' && g.pa ? nInt(g.pa.ft, 0, 1e6, 0) : 0, intruded: true, enemyT: 1e9, powerT: 1e9 } : null;
+    G.battle = arena ? { left: Math.max(0, nInt(g.tl, 0, 1e7, 0) - (ph === 'playing' && !miniHeldWire(g) ? el : 0)), total: g.m === 'p' && g.pa ? nInt(g.pa.ft, 0, 1e6, 0) : 0, intruded: true, enemyT: 1e9, powerT: 1e9, hot: g.ht === 1 } : null;
     const mu = MUSICS[nInt(g.mu, 0, MUSICS.length - 1, 0)];
     if (mu !== G.music && !(mu === null && G.music === undefined)) setMusic(mu);
     G.trans = ph === 'transition' && Array.isArray(g.tr) ? { door: doorAt(nInt(g.tr[0], 0, 999, 0) + el), next: nInt(g.tr[1], 0, 99, 0), swapped: true } : null;
@@ -17063,6 +17137,7 @@ window.PG = window.PG || {};
       const ep = nInt(r[1], 0, 1e9, 0), fl = nInt(r[7], 0, 1023, 0);
       p.score = nInt(r[8], 0, 1e10, 0); p.kills = nInt(r[9], 0, 1e6, 0); p.revives = nInt(r[10], 0, 1e6, 0);
       p.kos = nInt(r[11], 0, 1e6, 0); p.koed = nInt(r[12], 0, 1e6, 0); p.rank = nInt(r[23], 0, 4, 0);
+      p.nem = nInt(r[26], -1, 3, -1); // (복수: the slot that last KO'd it - an older host's row has none)
       const pw = nInt(r[16], -1, POWER_TYPES.length - 1, -1);
       p.power = pw >= 0 ? { type: POWER_TYPES[pw], t: Math.max(1, nInt(r[17], 0, 1e5, 0) - el) } : null;
       const mine = slot === G.localSlot;

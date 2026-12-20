@@ -55,6 +55,9 @@ const LIST = [
   V('review-correctness', 'test-review-correctness.html', 60000, doneZero('RV')),
   // ---- v3 drivers (virtual time)
   V('mp-local', 'test-mp-local.html', 120000, doneZero('MP')),
+  // 배틀 재미 (design/battle-fun.md): 복수 / 연속 KO, 막판 30초 열탕
+  V('battle-fun', 'test-battle-fun.html', 60000, doneZero('FUN')),
+  V('battle-fun-hot', 'test-battle-fun.html#hot', 10000, has(/FUN SHOT READY/), { shot: 'runall-fun-hot.png' }),
   V('v3-levels', 'test-v3-levels.html', 60000, summaryZero('V3LEVELS')),
   // battle arenas in the engine: enemy pressure per spawn (16 seeds x 60 s idle), first stun, the drain drop
   V('v3-fixes', 'test-v3-fixes.html', 60000, doneZero('FIXES')),
