@@ -256,19 +256,32 @@
     A.D.press('right', true, 1); await sleep(300); A.D.press('right', false, 1);
     const moved = await until(() => slotP(H, 1).x > ax0 + 8, 800, 10);
     ok('water: A\'s raft walks on its own page and moves on the host (its body state)', moved && Math.abs(me(A).y - (PS(A).mini.wl - 12)) < 1.5, [ax0, slotP(H, 1).x, me(A).y, PS(A).mini.wl]);
-    // 역전: the host's animal held by a prison of A's (the raft's bubble) under the surface drowns -> A is back on a shelf
+    // 역전: the host's animal held by a prison of A's (the raft's bubble) under the surface drowns -> A is back on a shelf.
+    // (the host's surface held where it is meanwhile: in the fast party a surge's way back down drops it ~3 px a frame,
+    // far faster than a prison sinks - a prison 6 px under it at frames 170-172 of the 판 was dry again a frame later and
+    // drowned only ~1 s on, after the wait below, on main as on any branch: which frame this step lands on is the test's
+    // own real-time pace, 2026-12-20)
     const wl0 = PS(H).mini.wl;
+    H.P.level(wl0);
     slotP(H, 0).invuln = 0; H.D.setPlayer(120, wl0 - 10, 0); H.D.trapPlayer(0, 1);
     const back = await until(() => F.every((f) => !slotP(f, 1).raft && slotP(f, 0).raft && PS(f).mini.rv[1] === 1), 800, 10);
+    H.P.level(null);
     ok('역전: the host\'s animal drowning in A\'s prison brings A back on a top shelf on every page (rv), the host\'s animal a raft', back && Math.abs(slotP(H, 1).y - 40) < 1 && (slotP(H, 1).x === 60 || slotP(H, 1).x === 180), F.map((f) => [slotP(f, 1).raft, slotP(f, 0).raft, PS(f).mini.rv]));
     await sleep(150);
     ok('역전: ... A\'s own page moves it there (control local, its line 역전! / 다시 올라왔어요!)', N(A).ctl === 'local' && !me(A).raft && Math.abs(me(A).y - 40) < 3 && /^역전! \/ 다시 올라왔어요!$/.test(bnr(A)), [N(A).ctl, me(A).y, bnr(A)]);
     // a guest's 비누: B held over a soap the host made -> got / a save on every page; then B drops into the water -> the
-    // save (a hop through takeOver), not out during the grace
-    H.P.soap(176); const sy = H.P.soapY(0);
-    B.mp.tap(() => B.D.setPlayer(172, sy - 8, 2));
+    // save (a hop through takeOver), not out during the grace.
+    // (B follows the soap and the host judges no water on B until the pickup shows everywhere: a soap rides the schedule's
+    // surface, and made in a rise it left a B held at a fixed height in ~15 frames while the water came up to B's feet -
+    // as long as the host takes to see B arrive, so the touch and the water fell in one frame and the save went at once,
+    // on main as on any branch, 2026-12-20)
+    H.P.soap(176);
+    const wM = H.G.mini; wM.safe[2] = H.G.frame + 3600;
+    let by = null;
+    B.mp.tap(() => { const y = H.P.soapY(0); if (y !== null) by = y - 12; if (by !== null) B.D.setPlayer(172, by, 2); });
     const picked = await until(() => F.every((f) => (PS(f).mini.got[2] | 0) === 1 && PS(f).mini.sh[2] === 1), 1000, 10);
     ok('비누: B touches one the host made -> 비누 (got 1, a save held) on every page', picked, F.map((f) => [PS(f).mini.got, PS(f).mini.sh]));
+    wM.safe[2] = 0;
     const ep0 = me(B).ep;
     B.mp.tap(null);
     const saved = await until(() => me(B).ep > ep0 && N(B).ctl === 'local' && me(B).vy < 0, 1500, 4);

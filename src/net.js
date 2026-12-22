@@ -721,6 +721,11 @@ window.PG = window.PG || {};
       if (json === null || bytes(json) > STATE_MAX) return false;
       st.outState = JSON.parse(json);
       if (!tune.stateMs) { flushState(); return true; }
+      // (the window is open: out now, from inside the game's frame. A timer runs only after the frame's drawing and
+      // painting - on a slow phone 10-30 ms later, a different amount each frame - and the screens' playout delay grew to
+      // cover that jitter: ~2 frames more for the host's world on a CPU-6x guest, 2026-12-19. A second state within
+      // stateMs still waits for the timer and goes as the latest one)
+      if (st.stateTimer === null && now() - st.stateAt >= tune.stateMs) { flushState(); return true; }
       if (st.stateTimer === null) st.stateTimer = later(flushState, Math.max(0, st.stateAt + tune.stateMs - now()));
       return true;
     }

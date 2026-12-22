@@ -15604,6 +15604,11 @@ window.PG = window.PG || {};
   function loop(now) {
     if (stopped) return;
     requestAnimationFrame(loop);
+    frameAt(now);
+  }
+  // one animation frame at rAF time now: the world steps it owes, then the redraw. Returns { n: steps, drew }
+  // (PG.debug.frameAt: the tests feed it a 120 Hz screen's times)
+  function frameAt(now) {
     frameT = now; // (파티: render's G.drawT - the rAF time, the same time base as an event's timeStamp)
     if (!lastT) lastT = now;
     let dt = now - lastT; lastT = now;
@@ -15613,14 +15618,20 @@ window.PG = window.PG || {};
     // wobble (60 Hz at +-0.9 ms: ~15 frames in 10 s with 0 then 2 world steps), and a steady drift - a floating
     // bubble - stutters on each
     for (const s of SNAP_DT) if (Math.abs(dt - s) < 1) { dt = s; break; }
+    let n = 0;
     if (!G.manual) {
-      acc += dt; let n = 0;
+      acc += dt;
       while (acc >= STEP_MS && n < 8) { update(); acc -= STEP_MS; n++; }
       if (n >= 8) acc = 0;
+      // a 90 / 120 Hz screen (most Galaxy phones): every other rAF has no world step, so its redraw shows nothing new -
+      // the world moves 60 times a second - yet cost a whole frame of canvas and DOM work, doubling the main thread's
+      // load. Only a 60 Hz frame (or a long one) redraws without a step
+      if (n === 0 && dt > 0 && dt < STEP_MS * 0.75) { if (shownOverlay === 'hub') hubTick(); aitTick(); return { n, drew: false }; }
     }
     render();
     if (shownOverlay === 'hub') hubTick(); // (v4 shop: the hub's preview animates on its own)
     aitTick();                             // (앱인토스: a game state change reaches the bridge - only when one happened)
+    return { n, drew: true };
   }
 
   // ------------------------------------------------------------------ v3 ONLINE: 친구와 하기, the room, netcode
@@ -15772,7 +15783,11 @@ window.PG = window.PG || {};
   // A far-future tick (corrupt / hostile) is ignored; a sender clock that jumped far back resyncs the buffer.
   const BUF_WIN = 60, BUF_STATS = 120, BUF_MAXD = 24, STALL_T = 20;
   function mkBuf() { return { list: [], off: null, last: -1, hist: [], adapt: 0, starveAt: 0 }; }
-  function p90(a) { if (!a.length) return 0; const b = a.slice().sort((x, y) => x - y); return b[Math.min(b.length - 1, Math.floor(b.length * 0.9))]; }
+  // p90 of the first n values of a scratch array, sorted in place (a typed array sorts numerically): every arrival of every
+  // stream recomputed both p90s with two fresh arrays, two copies and two comparator sorts - the biggest single source of
+  // garbage on a guest (~25% of what it allocates, 2026-12-19). Same values as before
+  let P90A = new Float64Array(256), P90B = new Float64Array(256);
+  function p90n(a, n) { if (!n) return 0; const v = a.subarray(0, n); v.sort(); return v[Math.min(n - 1, Math.floor(n * 0.9))]; }
   function bufPush(B, k, d) {
     const t = nowTicks();
     if (B.off !== null && k > t + B.off + 600) return false;            // far future: never let one row freeze the stream
@@ -15799,9 +15814,10 @@ window.PG = window.PG || {};
     else B.off = Math.max(mx, B.off - 0.05);
     // adaptive delay from the last ~2 s of arrivals
     if (B.hist.length >= 4) {
-      const lates = [], gaps = [];
-      for (const h of B.hist) { if (h.late) continue; lates.push(Math.max(0, B.off - h.s)); if (h.gap > 0) gaps.push(Math.min(h.gap, 30)); }
-      const want = Math.min(BUF_MAXD, p90(lates) + p90(gaps) + 1);
+      if (B.hist.length > P90A.length) { P90A = new Float64Array(B.hist.length * 2); P90B = new Float64Array(B.hist.length * 2); }
+      let nl = 0, ng = 0;
+      for (const h of B.hist) { if (h.late) continue; P90A[nl++] = Math.max(0, B.off - h.s); if (h.gap > 0) P90B[ng++] = Math.min(h.gap, 30); }
+      const want = Math.min(BUF_MAXD, p90n(P90A, nl) + p90n(P90B, ng) + 1);
       B.adapt = want > B.adapt ? Math.min(want, B.adapt + 1) : Math.max(want, B.adapt - 0.1);
     }
     return true;
@@ -16507,7 +16523,10 @@ window.PG = window.PG || {};
     const was = NET.hostPh;
     NET.hostPh = R.ph === 'game' ? 'game' : 'room';
     if (NET.hostPh === 'room' && (NET.screen === 'game' || was === 'game')) guestToRoom();
-    renderRoom();
+    // (in the game every snapshot repeats R, 20 times a second: the hidden room panel is redrawn only when it says something
+    // new - redrawing it each time was 3-4% of a slow phone's main thread, 2026-12-19)
+    const rk = NET.screen === 'game' ? JSON.stringify(R) : '';
+    if (!rk || rk !== NET.rKey) { NET.rKey = rk; renderRoom(); }
   }
   // a guest the host's room / world no longer lists for ~2.5 s leaves with 연결이 끊겼어요 (true = it left)
   function notInGame(key, out) {
@@ -17691,6 +17710,7 @@ window.PG = window.PG || {};
   }
   function renderRoom() {
     if (!dom.room || NET.screen !== 'room' && NET.screen !== 'game') return;
+    NET.roomN = (NET.roomN | 0) + 1; // (for the tests: mp.state roomRenders)
     const host = NET.role === 'host';
     if (dom.roomCode) dom.roomCode.textContent = (NET.code || '----').toUpperCase();
     if (dom.roomMode) { dom.roomMode.textContent = NET.mode === 'battle' ? '배틀' : NET.mode === 'party' ? PARTY_TX.mode : '같이 하기'; dom.roomMode.classList.toggle('is-battle', pvp()); }
@@ -17946,7 +17966,8 @@ window.PG = window.PG || {};
       stats, snap: { count: NET.snapN, bytes: NET.snapBytes, max: NET.snapMax, trims: NET.snapTrim, refused: NET.snapFail },
       claims: { sent: NET.claimsSent | 0, refused: NET.claimNo | 0, why: Object.assign({}, NET.claimWhy || {}) },
       drops: { sent: NET.drops | 0, seen: NET.dropSeen | 0 }, // (내려가기: my own as a guest; others' shown as dust here)
-      renderTick: NET.rt, rtHi: NET.rtHi || 0, delay: NET.buf ? bufDelay(NET.buf, SNAP_DELAY) : null, newestTick: NET.buf ? NET.buf.last : -1, viewFrames: NET.viewFrames, starvedFrames: NET.starveFrames, evQ: NET.evQ.length, pred: NET.pred.length, games: NET.games.slice(),
+      renderTick: NET.rt, rtHi: NET.rtHi || 0, delay: NET.buf ? bufDelay(NET.buf, SNAP_DELAY) : null, peerDelay: [...(NET.role === 'host' ? NET.remote : NET.others).values()].map((o) => +bufDelay(o.buf, PEER_DELAY).toFixed(2)),
+      coastF: NET.coastF | 0, roomRenders: NET.roomN | 0, newestTick: NET.buf ? NET.buf.last : -1, viewFrames: NET.viewFrames, starvedFrames: NET.starveFrames, evQ: NET.evQ.length, pred: NET.pred.length, games: NET.games.slice(),
       predSplit: NET.predSplit | 0, predGiveUp: NET.predGiveUp | 0, // (v4: predictions handed to the host row by the 6 px rule / given up)
       // (파티: the room's mode and 판 수, each seat's hi / pa as the host knows them, the seats it says must refresh)
       party: { mode: NET.mode, rounds: NET.opts.rounds === 5 ? 5 : 3, pv: NET.role === 'host' ? (NET.mode === 'party' ? PARTY_V : 0) : NET.pv | 0, seats: NET.roster.map((r) => ({ slot: r.slot, hi: !!r.hi, pa: r.pa | 0, ready: seatReady(r) || r.slot === 0, old: seatOld(r) })), u: NET.role === 'host' ? NET.roster.filter(seatOld).map((r) => r.slot) : (NET.partyU || []).slice() },
@@ -18136,6 +18157,7 @@ window.PG = window.PG || {};
     popAll() { const chain = { n: 0, kills: 0 }; for (const b of G.bubbles.slice()) popBubble(b, chain, 'player'); if (G.boss && G.boss.state === 'stun') burstBoss(G.boss); },
     killAll() { for (const e of G.enemies) if (e.state !== 'dead') killEnemy(e, 1); if (G.boss) defeatBoss(G.boss); },
     setInvincible(v) { G.invincible = !!v; },
+    frameAt(now) { return frameAt(+now); },   // (one animation frame at time now, outside the rAF loop: frame pacing tests)
     gotoRound(i) { if (G.mode === 'title' || G.mode === 'gameover' || G.mode === 'ending' || G.mode === 'paused') { G.attract = false; showOverlay(null); } G.mode = 'playing'; PAL.run = false; startRound(i | 0); },
     seed(n) { rng = mulberry32((n | 0) >>> 0); fxr = mulberry32(((n | 0) ^ 0x9e3779b9) >>> 0); },
     // boss helpers (no-ops returning null outside boss rounds). A boss still in its intro enters the fight

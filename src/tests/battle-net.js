@@ -157,6 +157,8 @@
     const R = await room(3, { perks: false }, ['duck', 'cat', 'frog']);
     if (!ok('lag room: 3-player battle playing', R.playing)) return;
     const [H, A, B] = R.F, res = {};
+    // (2026-12-19: every snapshot repeats the room info, 20 a second; a guest redrew its hidden room panel each time)
+    { const r0 = N(A).roomRenders | 0; await sleep(1500); const d = (N(A).roomRenders | 0) - r0; ok('lag room: a guest in the game does not redraw the hidden room panel for every snapshot', d <= 3, d + ' redraws in 1.5 s'); }
     const run = async (name, Sh, V, xs, fs, late) => {
       if (ONLY.length && !ONLY.includes(name)) return;
       for (let k = 0; k < 3; k++) {

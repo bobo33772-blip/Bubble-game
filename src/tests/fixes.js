@@ -186,6 +186,25 @@
       ok('levels: gaps >= 3 wide, gather points away from the ceiling gap (R1 and boss arenas exempt)', bad.length === 0, bad.join(', '));
     }
 
+    // 11. a 90 / 120 / 144 Hz screen redraws only on frames with a world step (60 a second, like a 60 Hz screen); a 60 Hz
+    // screen - wobbling rAF times too - still redraws every frame (synchronous: the rAF loop cannot run in between)
+    {
+      const pace = (hz, wob) => {
+        const man = G.manual; G.manual = false;
+        let t = performance.now() + 5000, steps = 0, draws = 0, drawNoStep = 0, stepNoDraw = 0;
+        D.frameAt(t); D.frameAt(t += 1000 / hz);
+        for (let i = 0; i < hz * 2; i++) {
+          const r = D.frameAt(t += 1000 / hz + (wob ? (i % 3 - 1) * 0.8 : 0));
+          steps += r.n; if (r.drew) draws++; if (r.drew && !r.n) drawNoStep++; if (r.n && !r.drew) stepNoDraw++;
+        }
+        G.manual = man; return { steps, draws, drawNoStep, stepNoDraw };
+      };
+      const p120 = pace(120), p90 = pace(90), p144 = pace(144), p60 = pace(60, true);
+      ok('120 Hz: 60 world steps and 60 redraws a second, every redraw after a step', Math.abs(p120.steps - 120) <= 1 && p120.draws === p120.steps && !p120.drawNoStep && !p120.stepNoDraw, JSON.stringify(p120));
+      ok('90 / 144 Hz: redraws only on step frames', [p90, p144].every((p) => Math.abs(p.steps - 120) <= 1 && !p.drawNoStep && !p.stepNoDraw && p.draws <= p.steps), JSON.stringify([p90, p144]));
+      ok('60 Hz with wobbling rAF times: every frame redraws', p60.draws === 120 && Math.abs(p60.steps - 120) <= 1, JSON.stringify(p60));
+    }
+
     releaseAll();
     D.setInvincible(false);
     ok('no uncaught errors', errors === 0, String(errors));
