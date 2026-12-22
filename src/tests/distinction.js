@@ -47,8 +47,10 @@
 
   // the solo baseline (§2.14 test 1): three canvas hashes taken with ?base=1 on the build BEFORE pass D3 changed any
   // drawing (2026-10-17): the start, mid-round after walking / jumping, a duck bubble in flight. Re-taken 2026-10-20 when
-  // 혼자 하기 went to 4 lives (SOLO_LIVES): the HUD shows a 4th life icon, nothing else moved
-  const BASE = [1098794199, 1667819248, 319467662];
+  // 혼자 하기 went to 4 lives (SOLO_LIVES): the HUD shows a 4th life icon, nothing else moved. Re-taken 2026-12-23 for the
+  // places behind the maps (scenes.js): with main's buildRoundCanvas and drawWisps put back, the build still gave the
+  // old three (1098794199, 1667819248, 319467662), so only the background moved
+  const BASE = [1660804477, -1630013364, -692927246];
   const SLOT_COLS = ['#ffd447', '#f6a6bd', '#7fdcc8', '#8dc9ff'];
   const SLOT_RAMP = [
     ['#fff1a6', '#ffd447', '#e39a1e', '#a8661a'],

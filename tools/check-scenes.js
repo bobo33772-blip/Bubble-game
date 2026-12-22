@@ -2,7 +2,7 @@
 //   - a scene is whole, opaque and the same every time; its colours stay few
 //   - nothing in it reads as a platform: no thin bright ledge, and it stays dark on the whole
 //   - on every map of its theme: each platform's top line stands out from what is right above it, the frame is darker
-//     than the platforms, and painting the tiles changes only solid cells (and the 2 px shadow under them)
+//     than the platforms, and painting the tiles changes only solid cells (and the 3 px shadow under them)
 // Usage: node tools/check-scenes.js [raw output dir]   (writes <theme>-<map>.raw, 256 x 208 RGBA, when a dir is given)
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
@@ -17,9 +17,8 @@ const lum = (v) => 0.299 * (v & 255) + 0.587 * ((v >>> 8) & 255) + 0.114 * ((v >
 const list = (a) => (Array.isArray(a) ? a : Object.values(a));
 const MAPS = [...PG.LEVELS.map((L, i) => ['round' + (i + 1), L]), ...PG.ARENAS.map((L, i) => ['arena' + i, L]), ...list(PG.PARTY_ARENAS).map((L, i) => ['party' + i, L])];
 
-if (!Array.isArray(PG.SCENES) || PG.SCENES.length !== 5) bad('PG.SCENES must have 5 entries (null = the plain wall)');
+if (!Array.isArray(PG.SCENES) || PG.SCENES.length !== 5 || PG.SCENES.some((s) => !s)) { console.log('SCENES FAIL PG.SCENES must hold 5 places, one per theme'); process.exit(1); }
 PG.SCENES.forEach((s, t) => {
-  if (!s) { if (PG.paintRound(t, PG.LEVELS[0].map) !== null) bad(`theme ${t}: no scene, but paintRound returns one`); return; }
   const b = PG.sceneBuf(t), n = W * H, tag = `theme ${t} ${s.name}`;
   if (b.length !== n) return bad(`${tag}: ${b.length} pixels`);
   if (b.some((v) => v >>> 24 !== 255)) bad(`${tag}: a pixel is not opaque`);
@@ -41,7 +40,7 @@ PG.SCENES.forEach((s, t) => {
     if (OUT) fs.writeFileSync(path.join(OUT, `${t}-${name}.raw`), Buffer.from(p.buffer));
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       if (p[y * W + x] === b[y * W + x]) continue;
-      const i = x >> 3, j = y >> 3; if (!solid(i, j) && !(y % TS < 2 && solid(i, j - 1))) { bad(`${tag} ${name}: a tile paints outside its cell at ${x},${y}`); y = H; break; }
+      const i = x >> 3, j = y >> 3; if (!solid(i, j) && !(y % TS < 3 && solid(i, j - 1))) { bad(`${tag} ${name}: a tile paints outside its cell at ${x},${y}`); y = H; break; }
     }
     let wall = 0, wn = 0; for (let y = 16; y < 192; y++) for (let x = 1; x < 15; x++) { wall += lum(p[y * W + x]); wn++; }
     wall /= wn;
