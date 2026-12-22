@@ -13328,6 +13328,18 @@ window.PG = window.PG || {};
   function buildRoundCanvas(L) {
     const c = mk(W, PF_H), x = c.getContext('2d'), th = themeOf(L), map = L.map;
     x.imageSmoothingEnabled = false;
+    // the place of this theme with the map's tiles on it (scenes.js); without one, the plain tile wall below
+    const px = PG.paintRound ? PG.paintRound(clamp(L.theme | 0, 0, 4), map) : null;
+    if (px) { const im = x.createImageData(W, PF_H); new Uint32Array(im.data.buffer).set(px); x.putImageData(im, 0, 0); } else paintPlain(x, th, map);
+    // pool interiors: a deeper shade behind the (translucent) water drawn over the actors each frame
+    for (let r = 1; r < ROWS - 1; r++) for (let c2 = 2; c2 < COLS - 2; c2++) {
+      const ch = map[r][c2]; if (!isLiquid(ch)) continue;
+      x.fillStyle = px ? 'rgba(0,10,20,0.55)' : 'rgba(0,10,20,0.3)'; x.fillRect(c2 * TS, r * TS, TS, TS);
+    }
+    wrapGaps(x, map);
+    return c;
+  }
+  function paintPlain(x, th, map) {
     x.fillStyle = th.bg; x.fillRect(0, 0, W, PF_H);
     for (let ty = 0; ty < PF_H; ty += 16) {
       for (let tx = 0; tx < W; tx += 16) {
@@ -13342,11 +13354,6 @@ window.PG = window.PG || {};
     const g = x.createLinearGradient(0, 0, 0, PF_H);
     g.addColorStop(0, 'rgba(255,255,255,0.07)'); g.addColorStop(0.35, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,0.12)');
     x.fillStyle = g; x.fillRect(0, 0, W, PF_H);
-    // pool interiors: a deeper shade behind the (translucent) water drawn over the actors each frame
-    for (let r = 1; r < ROWS - 1; r++) for (let c2 = 2; c2 < COLS - 2; c2++) {
-      const ch = map[r][c2]; if (!isLiquid(ch)) continue;
-      x.fillStyle = 'rgba(0,10,20,0.3)'; x.fillRect(c2 * TS, r * TS, TS, TS);
-    }
     const tf = frameOf(th.tile, 0);
     for (let r = 0; r < ROWS; r++) for (let c2 = 0; c2 < COLS; c2++) {
       if (map[r][c2] !== '#') continue;
@@ -13361,7 +13368,9 @@ window.PG = window.PG || {};
     }
     x.fillStyle = 'rgba(0,0,0,0.28)';
     for (let r = 1; r < ROWS - 1; r++) { if (map[r][2] === '.') x.fillRect(WALL_L, r * TS, 1, TS); if (map[r][COLS - 3] === '.') x.fillRect(WALL_R - 1, r * TS, 1, TS); }
-    // the wrap gaps: a drain grate (배수구) in the floor, a shower pipe mouth in the ceiling
+  }
+  // the wrap gaps: a drain grate (배수구) in the floor, a shower pipe mouth in the ceiling
+  function wrapGaps(x, map) {
     const gf = gapCols(map, ROWS - 1), gc = gapCols(map, 0);
     const df = frameOf('drain', 0);
     if (gf.length) {
@@ -13384,7 +13393,14 @@ window.PG = window.PG || {};
       x.fillStyle = '#b8c4ca'; x.fillRect(x0 - 2, 0, 2, TS); x.fillRect(x1, 0, 2, TS);
       x.fillStyle = '#6a767c'; x.fillRect(x0 - 2, TS - 1, 2, 1); x.fillRect(x1, TS - 1, 2, 1);
     }
-    return c;
+  }
+  // the scenes are painted once each (a few ms, more on a slow phone): one at a time in idle moments after the page is
+  // up, so a round start only copies a finished one
+  function warmScenes(t) {
+    if (!PG.sceneBuf || t > 4) return;
+    const go = () => { try { PG.sceneBuf(t); } catch (e) { /* painted at the round start instead */ } warmScenes(t + 1); };
+    if (PG.sceneReady(t)) { warmScenes(t + 1); return; }
+    setTimeout(() => { if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(go, { timeout: 2000 }); else go(); }, 300);
   }
   // ---- the sliding bath doors (canvas-drawn, built once): wooden frame, frosted-glass grid, a small ♨ mark
   let doorArt = null;
@@ -14585,13 +14601,24 @@ window.PG = window.PG || {};
     for (const w of G.wisps) { w.y += w.vy; w.life++; w.x += Math.sin((w.life + w.ph * 50) * 0.01) * 0.12; }
     G.wisps = G.wisps.filter((w) => w.y > PF_TOP - 30);
   }
+  // steam: hard-edged pixel puffs (three round lumps in one flat tone, drawn once per size), never a soft gradient
+  const puffs = [];
+  function puffArt(k) {
+    if (puffs[k]) return puffs[k];
+    const q = 4 + k * 2, w = q * 4 + 2, h = q * 2 + 4, c = mk(w, h), x = c.getContext('2d');
+    x.fillStyle = '#e6eeff';
+    for (const [cx, cy, r] of [[w / 2, q + 1, q], [q * 0.8 + 1, q + 3, Math.round(q * 0.7)], [w - q * 0.8 - 1, q + 3, Math.round(q * 0.6)]]) {
+      for (let j = -r; j <= r; j++) { const n = Math.floor(Math.sqrt(r * r + r * 0.6 - j * j)); x.fillRect(Math.round(cx) - n, Math.round(cy) + j, n * 2 + 1, 1); }
+    }
+    return (puffs[k] = c);
+  }
   function drawWisps() {
     for (const w of G.wisps) {
-      const a = Math.min(1, w.life / 120) * 0.08;
-      const gr = ctx.createRadialGradient(w.x, w.y, 0, w.x, w.y, w.r);
-      gr.addColorStop(0, 'rgba(255,255,255,' + a.toFixed(3) + ')'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.fillStyle = gr; ctx.fillRect(w.x - w.r, w.y - w.r, w.r * 2, w.r * 2);
+      const f = puffArt(clamp(((w.r - 10) / 5) | 0, 0, 2));
+      ctx.globalAlpha = Math.min(1, w.life / 120) * 0.09;
+      ctx.drawImage(f, Math.round(w.x - f.width / 2), Math.round(w.y - f.height / 2));
     }
+    ctx.globalAlpha = 1;
   }
   // an online host draws the other players where their (interpolated) body states put them; the world itself
   // keeps using their latest reported spot
@@ -18807,6 +18834,7 @@ window.PG = window.PG || {};
     if (NET.joinLink) netOpenFriends(''); // (an invite link: straight to 친구와 하기, code filled in)
     render();
     requestAnimationFrame(loop);
+    warmScenes(0);
   }
   try { window.claude?.hot?.snapshot?.(() => ({ hiscore: G.hiscore })); } catch (e) { /* ignore */ }
   window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
