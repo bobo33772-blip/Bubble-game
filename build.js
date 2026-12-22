@@ -53,7 +53,7 @@ const TOSS = process.argv.includes('--toss') || process.env.PG_TOSS === '1';
 if (TOSS && PREVIEW) throw new Error('--toss and PG_PREVIEW do not mix');
 const tossRules = require('./tools/toss-rules');
 const src = path.join(root, 'src');
-const ORDER = ['sprites.js', 'levels.js', 'audio.js', 'net.js', 'game.js'];
+const ORDER = ['sprites.js', 'levels.js', 'scenes.js', 'audio.js', 'net.js', 'game.js'];
 const PEERJS = 'https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js';
 // Subresource Integrity for exactly that file (the sha512 cdnjs publishes for peerjs 1.5.4 / peerjs.min.js): a changed
 // CDN file is refused by the browser instead of running with access to the game and its data connections

@@ -235,7 +235,7 @@ const gsSrc = (game.match(/function getState\(\) \{([\s\S]*?)\n {2}\}/) || [])[1
 for (const k of ['players', 'mode', 'role', 'timeLeft']) if (!new RegExp(`\\b${k}:`).test(gsSrc)) bad(`getState() has no ${k}`);
 const psSrc = (game.match(/function playerState\([^)]*\) \{([\s\S]*?)\n {2}\}/) || [])[1] || '';
 for (const k of ['slot', 'char', 'nick', 'x', 'y', 'dead', 'ghost', 'trapped', 'score']) if (!new RegExp(`\\b${k}\\b`).test(psSrc)) bad(`getState().players[] has no ${k}`);
-for (const f of ['sprites.js', 'levels.js', 'audio.js', 'net.js', 'game.js']) {
+for (const f of ['sprites.js', 'levels.js', 'scenes.js', 'audio.js', 'net.js', 'game.js']) {
   const code = read(f);
   if (/<\/script/i.test(code)) bad(`${f} contains </script`);
   if (!/^\s*(\/\*[\s\S]*?\*\/\s*|\/\/[^\n]*\n\s*)*window\.PG = window\.PG \|\| \{\};/.test(code)) bad(`${f} does not start with window.PG = window.PG || {};`);
@@ -245,7 +245,7 @@ const NAME = '뽀득뽀득 목욕탕'; // the working title (GAME_NAME)
 // old v1 title, and names that must never appear (kept encoded so this file does not contain them either)
 const OLD = [String.fromCharCode(0xbf40, 0xae00), String.fromCharCode(0xbcf4, 0xae00, 0xbcf4, 0xae00), ...['elbbob elbbub', 'elbbobelbbub', 'otiat'].map((w) => w.split('').reverse().join(''))];
 const scan = { 'page.html': read('page.html') };
-for (const f of ['sprites.js', 'levels.js', 'audio.js', 'net.js', 'game.js']) scan[f] = read(f);
+for (const f of ['sprites.js', 'levels.js', 'scenes.js', 'audio.js', 'net.js', 'game.js']) scan[f] = read(f);
 for (const f of fs.readdirSync(path.join(src, 'tests')).filter((n) => n.endsWith('.js'))) scan['tests/' + f] = read('tests/' + f);
 const toolsDir = path.join(__dirname);
 for (const f of fs.readdirSync(toolsDir).filter((n) => n.endsWith('.js'))) scan['tools/' + f] = fs.readFileSync(path.join(toolsDir, f), 'utf8');

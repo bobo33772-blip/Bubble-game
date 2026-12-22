@@ -5601,8 +5601,9 @@ window.PG = window.PG || {};
   }
   function ballDrawOne(B, tint) {
     const x = Math.round(B.x), y = Math.round(B.y), dim = B.kick > 0 && ((G.frame >> 2) & 1);
-    ctx.globalAlpha = dim ? 0.08 : tint ? 0.24 : 0.16; ctx.fillStyle = tint || '#c8f4ff';
-    ctx.beginPath(); ctx.arc(x, y, BALL.r, 0, Math.PI * 2); ctx.fill();
+    // (a dark rim and a body of water: the ball never gets lost in front of the shelves behind the pitch)
+    const disc = (r, a, col) => { ctx.globalAlpha = a; ctx.fillStyle = col; for (let j = -r; j < r; j++) { const n = Math.round(Math.sqrt(r * r - (j + 0.5) * (j + 0.5))); ctx.fillRect(x - n, y + j, n * 2, 1); } };
+    disc(BALL.r + 2, dim ? 0.3 : 0.9, '#0b1a26'); disc(BALL.r, dim ? 0.2 : 0.85, tint ? '#7c3556' : '#23607c');
     ctx.globalAlpha = dim ? 0.55 : 1;
     const f0 = frameOf('giant_bubble', (G.frame / 10) | 0), f = f0 && tint ? tintOf(f0, tint, 0.35) : f0;
     if (f) ctx.drawImage(f.c, x - 12, y - 12, 24, 24);
@@ -5801,20 +5802,28 @@ window.PG = window.PG || {};
   // the 매점 (behind the animals): a glass fridge, the counter, the drink of the moment at 2x (popping in over 4 f; the
   // teaching gold ring on the milk up to ringTo), the wait's three dots; in the reveal the milk goes to the fastest.
   // In front: the 물벼락 바가지 over a splashed animal, the times (0.27) at y 172, the bottle in the fastest's paws
+  // (the 매점 itself, painted once: a dark glass fridge of bottles kept dim - the drink on the counter is the bright thing -
+  // and a counter of boards; opaque, so the place behind it never shows through)
+  let milkShop = null;
+  function paintMilkShop() {
+    const c = mk(132, 113), x = c.getContext('2d'), r = (a, b, w, h, col) => { x.fillStyle = col; x.fillRect(a, b, w, h); };
+    r(8, 0, 116, 94, '#0b1a26'); r(9, 1, 114, 92, '#5c8a98'); r(9, 1, 114, 1, '#9cc8cc'); r(9, 1, 1, 92, '#86b4bc'); r(122, 2, 1, 91, '#3a6274'); r(12, 4, 108, 88, '#0b1a26'); r(13, 5, 106, 87, '#143444'); r(13, 5, 106, 3, '#2a5c68');
+    const B = [['#b8963c', '#e0c060', '#7c5c30'], ['#9cb0b4', '#c8d8d8', '#64808c'], ['#a85878', '#cc8098', '#703a5c'], ['#7868a4', '#a090c8', '#4c4478'], ['#b06c34', '#d8944c', '#784230']];
+    [30, 54, 78].forEach((y, j) => {
+      r(13, y, 106, 2, '#4a7c8c'); r(13, y, 106, 1, '#6ea4ac'); r(13, y + 2, 106, 1, '#0b1a26');
+      for (let k = 0; k < 12; k++) { const [m, l, d] = B[(k * 7 + j * 3) % 5], X = 16 + k * 8 + (k > 5 ? 5 : 0); r(X, y - 9, 6, 9, '#0b1a26'); r(X + 1, y - 12, 4, 4, '#0b1a26'); r(X + 2, y - 11, 2, 2, l); r(X + 1, y - 8, 4, 8, m); r(X + 1, y - 8, 1, 8, l); r(X + 4, y - 8, 1, 8, d); r(X + 1, y - 5, 4, 2, '#a8b8b4'); }
+    });
+    r(65, 5, 2, 87, '#0b1a26'); r(66, 5, 1, 87, '#5c8a98');
+    for (let q = 0; q < 26; q++) { r(40 - q, 12 + q * 2, 3, 2, 'rgba(160,220,220,0.13)'); r(46 - q, 12 + q * 2, 1, 2, 'rgba(160,220,220,0.13)'); }
+    r(0, 91, 132, 22, '#1c1020'); r(1, 92, 130, 4, '#c08850'); r(1, 92, 130, 1, '#e8bc78'); r(1, 96, 130, 1, '#5c3432');
+    for (let k = 0; k < 10; k++) { r(1 + k * 13, 97, 12, 14, k % 3 === 1 ? '#7c4c38' : '#8a563c'); r(1 + k * 13, 97, 1, 14, '#a4704a'); r(5 + (k * 5) % 6 + k * 13, 100, 1, 8, '#6a3e34'); } r(1, 109, 130, 2, '#6a3e34');
+    return c;
+  }
   function milkDraw(M, front) {
     const sh = milkSeen(M), cx = 128, top = 150;
     if (front) { milkFront(M, sh); return; }
-    // (the fridge: a pale pane, three shelves, bottles as 2x4 pixel pairs)
-    ctx.globalAlpha = 0.25; ctx.fillStyle = '#9fe3e8'; ctx.fillRect(72, 64, 112, 86); ctx.globalAlpha = 1;
-    ctx.fillStyle = '#5fa9ad'; ctx.fillRect(72, 64, 112, 1); ctx.fillRect(72, 64, 1, 86); ctx.fillRect(183, 64, 1, 86);
-    const BOT = ['#ffe36b', '#ffffff', '#ff8fb1', '#c9a8ff', '#ffb24a'];
-    for (const y of [88, 112, 136]) {
-      ctx.fillStyle = '#5fa9ad'; ctx.fillRect(73, y, 110, 1);
-      for (let k = 0; k < 12; k++) { ctx.fillStyle = BOT[(k * 7 + y) % BOT.length]; ctx.fillRect(78 + k * 9, y - 4, 2, 4); ctx.fillRect(81 + k * 9, y - 4, 2, 4); }
-    }
-    // (the counter)
-    ctx.fillStyle = '#a8683a'; ctx.fillRect(64, top, 128, 20); ctx.fillStyle = '#d99a5b'; ctx.fillRect(64, top, 128, 2);
-    ctx.fillStyle = '#7a4a28'; ctx.fillRect(64, top + 19, 128, 1);
+    if (!milkShop) milkShop = paintMilkShop();
+    ctx.drawImage(milkShop, 62, 58);
     if (M.r < 1) return;
     const rev = M.ph >= 2, dc = rev ? null : milkDecoy(sh), left = rev && sh.milk !== undefined && milkBest(M) < 0;
     let k = 0, f0 = -1;
@@ -6052,15 +6061,15 @@ window.PG = window.PG || {};
     M.rows = rows; M.seeded = true;
     return M;
   }
-  // behind the animals: the stalls (2 px tile dividers, a shower with its drip, a pink stool each) - and this page's
+  // behind the animals: the stalls (thin glass dividers, a shower with its drip, a pink stool each) - and this page's
   // window starts on the first frame it draws while playing (offline: the time it sat paused is left out)
   function puffDraw(M, front) {
     if (front) { puffFront(M); return; }
     if (G.mode === 'playing' && G.mloc.t0 === undefined) { G.mloc.t0 = G.drawT; G.mloc.dT = G.drawT; }
     else if (G.mloc.t0 !== undefined) { if (G.mode === 'paused') G.mloc.pz = (G.mloc.pz || 0) + Math.max(0, G.drawT - G.mloc.dT); G.mloc.dT = G.drawT; }
-    const xs = STAGE_X[M.ns || clamp(G.players.length, 2, 4)] || STAGE_X[2], tf = frameOf(themeOf(LV || { theme: 2 }).tile, 0), sh = frameOf('shower', 0);
+    const xs = STAGE_X[M.ns || clamp(G.players.length, 2, 4)] || STAGE_X[2], sh = frameOf('shower', 0);
     const walls = new Set(); for (const cx of xs) for (const x of [cx - 28, cx + 28]) if (x > WALL_L + 1 && x < WALL_R - 1) walls.add(x);
-    if (tf) for (const x of walls) for (let y = PF_TOP + TS; y < PF_BOT - TS; y += TS) ctx.drawImage(tf.c, 3, 0, 2, TS, x - 1, y, 2, TS);
+    for (const x of walls) { ctx.fillStyle = '#0b1a26'; ctx.fillRect(x - 2, PF_TOP + TS, 4, PF_BOT - PF_TOP - TS * 2); ctx.fillStyle = '#6ea4b4'; ctx.fillRect(x - 1, PF_TOP + TS, 2, PF_BOT - PF_TOP - TS * 2); ctx.fillStyle = '#b4dce0'; ctx.fillRect(x - 1, PF_TOP + TS, 1, PF_BOT - PF_TOP - TS * 2); }
     xs.forEach((cx, k) => {
       if (sh) ctx.drawImage(sh.c, cx - 8, PF_TOP + TS);
       const d = (G.frame + k * 13) % 40;
@@ -6687,6 +6696,7 @@ window.PG = window.PG || {};
     const sh = tapSeen(M);
     if (front) { tapFront(M); return; }
     const tf = frameOf(themeOf(LV || { theme: 2 }).tile, 0);
+    ctx.fillStyle = '#0e2632'; ctx.fillRect(71, 51, 114, 98);   // (opaque: the place behind must not show through)
     ctx.globalAlpha = 0.3; if (tf) for (let y = 52; y < 148; y += TS) for (let x = 72; x < 184; x += TS) ctx.drawImage(tf.c, x, y); ctx.globalAlpha = 1;
     ctx.fillStyle = '#5fa9ad'; ctx.fillRect(72, 52, 112, 1); ctx.fillRect(72, 147, 112, 1); ctx.fillRect(72, 52, 1, 96); ctx.fillRect(183, 52, 1, 96);
     const lit = tapLit(M, sh);
@@ -13326,42 +13336,20 @@ window.PG = window.PG || {};
   let canvas = null, ctx = null;
   function gapCols(map, row) { const g = []; for (let c = 2; c < COLS - 2; c++) if (map[row][c] === '.') g.push(c); return g; }
   function buildRoundCanvas(L) {
-    const c = mk(W, PF_H), x = c.getContext('2d'), th = themeOf(L), map = L.map;
+    const c = mk(W, PF_H), x = c.getContext('2d'), map = L.map, im = x.createImageData(W, PF_H);
     x.imageSmoothingEnabled = false;
-    x.fillStyle = th.bg; x.fillRect(0, 0, W, PF_H);
-    for (let ty = 0; ty < PF_H; ty += 16) {
-      for (let tx = 0; tx < W; tx += 16) {
-        x.globalAlpha = 0.6; x.fillStyle = th.bgTile; x.fillRect(tx + 1, ty + 1, 15, 15);
-        x.globalAlpha = 0.06; x.fillStyle = '#ffffff'; x.fillRect(tx + 1, ty + 1, 15, 1); x.fillRect(tx + 1, ty + 2, 1, 14);
-      }
-    }
-    x.globalAlpha = 0.7; x.fillStyle = th.grout;
-    for (let tx = 0; tx < W; tx += 16) x.fillRect(tx, 0, 1, PF_H);
-    for (let ty = 0; ty < PF_H; ty += 16) x.fillRect(0, ty, W, 1);
-    x.globalAlpha = 1;
-    const g = x.createLinearGradient(0, 0, 0, PF_H);
-    g.addColorStop(0, 'rgba(255,255,255,0.07)'); g.addColorStop(0.35, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,0.12)');
-    x.fillStyle = g; x.fillRect(0, 0, W, PF_H);
+    // the place of this theme with the map's tiles on it (scenes.js)
+    new Uint32Array(im.data.buffer).set(PG.paintRound(clamp(L.theme | 0, 0, 4), map)); x.putImageData(im, 0, 0);
     // pool interiors: a deeper shade behind the (translucent) water drawn over the actors each frame
     for (let r = 1; r < ROWS - 1; r++) for (let c2 = 2; c2 < COLS - 2; c2++) {
       const ch = map[r][c2]; if (!isLiquid(ch)) continue;
-      x.fillStyle = 'rgba(0,10,20,0.3)'; x.fillRect(c2 * TS, r * TS, TS, TS);
+      x.fillStyle = 'rgba(0,10,20,0.55)'; x.fillRect(c2 * TS, r * TS, TS, TS);
     }
-    const tf = frameOf(th.tile, 0);
-    for (let r = 0; r < ROWS; r++) for (let c2 = 0; c2 < COLS; c2++) {
-      if (map[r][c2] !== '#') continue;
-      if (tf) x.drawImage(tf.c, c2 * TS, r * TS, TS, TS);
-      else { x.fillStyle = '#7fd6c2'; x.fillRect(c2 * TS, r * TS, TS, TS); }
-    }
-    for (let r = 0; r < ROWS - 1; r++) for (let c2 = 2; c2 < COLS - 2; c2++) {
-      if (map[r][c2] === '#' && map[r + 1][c2] === '.') {
-        x.fillStyle = 'rgba(0,0,0,0.42)'; x.fillRect(c2 * TS, (r + 1) * TS, TS, 1);
-        x.fillStyle = 'rgba(0,0,0,0.16)'; x.fillRect(c2 * TS + 1, (r + 1) * TS + 1, TS, 1);
-      }
-    }
-    x.fillStyle = 'rgba(0,0,0,0.28)';
-    for (let r = 1; r < ROWS - 1; r++) { if (map[r][2] === '.') x.fillRect(WALL_L, r * TS, 1, TS); if (map[r][COLS - 3] === '.') x.fillRect(WALL_R - 1, r * TS, 1, TS); }
-    // the wrap gaps: a drain grate (배수구) in the floor, a shower pipe mouth in the ceiling
+    wrapGaps(x, map);
+    return c;
+  }
+  // the wrap gaps: a drain grate (배수구) in the floor, a shower pipe mouth in the ceiling
+  function wrapGaps(x, map) {
     const gf = gapCols(map, ROWS - 1), gc = gapCols(map, 0);
     const df = frameOf('drain', 0);
     if (gf.length) {
@@ -13384,7 +13372,14 @@ window.PG = window.PG || {};
       x.fillStyle = '#b8c4ca'; x.fillRect(x0 - 2, 0, 2, TS); x.fillRect(x1, 0, 2, TS);
       x.fillStyle = '#6a767c'; x.fillRect(x0 - 2, TS - 1, 2, 1); x.fillRect(x1, TS - 1, 2, 1);
     }
-    return c;
+  }
+  // the scenes are painted once each (a few ms, more on a slow phone): one at a time in idle moments after the page is
+  // up, so a round start only copies a finished one
+  function warmScenes(t) {
+    if (t > 4) return;
+    const go = () => { try { PG.sceneBuf(t); } catch (e) { /* painted at the round start instead */ } warmScenes(t + 1); };
+    if (PG.sceneReady(t)) { warmScenes(t + 1); return; }
+    setTimeout(() => { if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(go, { timeout: 2000 }); else go(); }, 300);
   }
   // ---- the sliding bath doors (canvas-drawn, built once): wooden frame, frosted-glass grid, a small ♨ mark
   let doorArt = null;
@@ -14585,13 +14580,24 @@ window.PG = window.PG || {};
     for (const w of G.wisps) { w.y += w.vy; w.life++; w.x += Math.sin((w.life + w.ph * 50) * 0.01) * 0.12; }
     G.wisps = G.wisps.filter((w) => w.y > PF_TOP - 30);
   }
+  // steam: hard-edged pixel puffs (three round lumps in one flat tone, drawn once per size), never a soft gradient
+  const puffs = [];
+  function puffArt(k) {
+    if (puffs[k]) return puffs[k];
+    const q = 4 + k * 2, w = q * 4 + 2, h = q * 2 + 4, c = mk(w, h), x = c.getContext('2d');
+    x.fillStyle = '#e6eeff';
+    for (const [cx, cy, r] of [[w / 2, q + 1, q], [q * 0.8 + 1, q + 3, Math.round(q * 0.7)], [w - q * 0.8 - 1, q + 3, Math.round(q * 0.6)]]) {
+      for (let j = -r; j <= r; j++) { const n = Math.floor(Math.sqrt(r * r + r * 0.6 - j * j)); x.fillRect(Math.round(cx) - n, Math.round(cy) + j, n * 2 + 1, 1); }
+    }
+    return (puffs[k] = c);
+  }
   function drawWisps() {
     for (const w of G.wisps) {
-      const a = Math.min(1, w.life / 120) * 0.08;
-      const gr = ctx.createRadialGradient(w.x, w.y, 0, w.x, w.y, w.r);
-      gr.addColorStop(0, 'rgba(255,255,255,' + a.toFixed(3) + ')'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.fillStyle = gr; ctx.fillRect(w.x - w.r, w.y - w.r, w.r * 2, w.r * 2);
+      const f = puffArt(clamp(((w.r - 10) / 5) | 0, 0, 2));
+      ctx.globalAlpha = Math.min(1, w.life / 120) * 0.09;
+      ctx.drawImage(f, Math.round(w.x - f.width / 2), Math.round(w.y - f.height / 2));
     }
+    ctx.globalAlpha = 1;
   }
   // an online host draws the other players where their (interpolated) body states put them; the world itself
   // keeps using their latest reported spot
@@ -18807,6 +18813,7 @@ window.PG = window.PG || {};
     if (NET.joinLink) netOpenFriends(''); // (an invite link: straight to 친구와 하기, code filled in)
     render();
     requestAnimationFrame(loop);
+    warmScenes(0);
   }
   try { window.claude?.hot?.snapshot?.(() => ({ hiscore: G.hiscore })); } catch (e) { /* ignore */ }
   window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
