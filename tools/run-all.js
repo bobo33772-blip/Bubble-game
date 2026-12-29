@@ -184,6 +184,7 @@ const LIST = [
   V('validate-levels', 'validate-levels.js', 0, has(/ALL OK \(0 warning/), { runner: 'node' }),
   V('audio-node', 'audio-node-test.js', 0, has(/\b\d+ passed, 0 failed/), { runner: 'node' }),
   V('check-sprites', 'check-sprites.js', 0, has(/^OK: \d+ required sprites/m), { runner: 'node' }),
+  V('check-scenes', 'check-scenes.js', 0, has(/SCENES OK/), { runner: 'node' }),
   V('check-integration', 'check-integration.js', 0, has(/INTEGRATION OK/), { runner: 'node' }),
   V('net-node', 'net-node-test.js', 0, has(/NET NODE OK/), { runner: 'node' }),
   // the two shipped pages' contracts (artifact / standalone) + the standalone page playing solo without PeerJS

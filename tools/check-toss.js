@@ -29,7 +29,7 @@ const ok = (name, cond, info) => { if (cond) passes++; else fails++; console.log
 const read = (f) => fs.readFileSync(f, 'utf8');
 const args = process.argv.slice(2);
 const argOf = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
-const ORDER = ['sprites.js', 'levels.js', 'audio.js', 'net.js', 'game.js'];
+const ORDER = ['sprites.js', 'levels.js', 'scenes.js', 'audio.js', 'net.js', 'game.js'];
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
 const MB = 1024 * 1024;
 // a page's relay line (build.js tossRelayTag): {url, space, host}; null: none; undefined: more than one, or malformed
