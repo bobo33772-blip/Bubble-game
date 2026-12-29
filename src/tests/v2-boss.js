@@ -460,7 +460,7 @@
     }
     function realShot() { D.press('shoot', true); D.step(1); D.press('shoot', false); }
     function burstByTouch() { const g = G.boss.giant; D.setPlayer(g.x + 12, g.y + 12); D.step(1); }
-    const px = (x, y) => { const d = $('pg-canvas').getContext('2d').getImageData(x, y, 1, 1).data; return '#' + [d[0], d[1], d[2]].map((v) => v.toString(16).padStart(2, '0')).join(''); };
+    const px = (x, y) => { const d = pgView($('pg-canvas')).getImageData(x, y, 1, 1).data; return '#' + [d[0], d[1], d[2]].map((v) => v.toString(16).padStart(2, '0')).join(''); };
     const banner = () => $('pg-banner-main').textContent + ' / ' + $('pg-banner-sub').textContent;
     const bannerOn = () => !$('pg-banner').hidden;
     const finite = (...v) => v.every((q) => typeof q === 'number' && isFinite(q));

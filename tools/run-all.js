@@ -108,7 +108,9 @@ const LIST = [
   V('trophies', 'test-trophies.html', 120000, doneZero('TROPHY'), { shot: 'runall-trophies.png' }),
   // ---- 파티 (design/party.md §13): the rules, the two games, the flow, the coins, the card fit - offline, virtual time
   // (the engine stepped frame by frame); its card on a landscape phone (the size it meets there: rotSync covers an upright one)
-  V('party', 'test-party.html', 120000, doneZero('PARTY'), { shot: 'runall-party.png' }),
+  // (two halves side by side: the rules and the games; then the cards, the flow, the coins, every game drawn, the fit)
+  V('party', 'test-party.html#part=1', 240000, doneZero('PARTY'), { shot: 'runall-party.png' }),
+  V('party-b', 'test-party.html#part=2', 240000, doneZero('PARTY'), { shot: 'runall-party-b.png' }),
   V('party-fit-568', 'test-party.html#fit&touch=1', 30000, doneZero('PARTY'), { w: 568, h: 320, runner: 'cdp', mobile: true, done: 'PARTY DONE' }),
   // ---- 파티 새 게임 2 (design/party-games-2.md §14.1): the machinery v2 and the new games - offline, virtual time (the
   // rotation, the cards' fit, the demos and the HUD over every game stay in party)
@@ -184,6 +186,7 @@ const LIST = [
   V('validate-levels', 'validate-levels.js', 0, has(/ALL OK \(0 warning/), { runner: 'node' }),
   V('audio-node', 'audio-node-test.js', 0, has(/\b\d+ passed, 0 failed/), { runner: 'node' }),
   V('check-sprites', 'check-sprites.js', 0, has(/^OK: \d+ required sprites/m), { runner: 'node' }),
+  V('check-animals', 'check-animals.js', 0, has(/check-animals OK/), { runner: 'node' }),
   V('check-scenes', 'check-scenes.js', 0, has(/SCENES OK/), { runner: 'node' }),
   V('check-integration', 'check-integration.js', 0, has(/INTEGRATION OK/), { runner: 'node' }),
   V('net-node', 'net-node-test.js', 0, has(/NET NODE OK/), { runner: 'node' }),

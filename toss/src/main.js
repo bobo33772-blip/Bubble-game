@@ -1,6 +1,6 @@
 // The 앱인토스 page's one module entry (design/toss.md 2.3): the SDK, PeerJS and the two fonts from npm (no CDN at run
 // time), then src/ait.js boots - it restores the storage, locks landscape, sets the Safe Area and window.PG_AIT, and
-// only then loads the five engine files in order. The engine never imports anything.
+// only then loads the engine files, in build.js's ORDER. The engine never imports anything.
 // (Only the SDK members the bridge uses are imported, so the bundle carries nothing else of the SDK: no payments, no
 // ads, no login.)
 import {
@@ -13,4 +13,4 @@ import '../../src/ait.js';                        // defines window.PG.Ait (a pl
 
 window.Peer = Peer;                               // what PG.Net's 'peer' transport looks for
 const SDK = { Analytics, Environment, Game, Review, SafeAreaInsets, Screen, Share, Storage, getUserKeyForGame, graniteEvent, onVisibilityChangedByTransparentServiceWeb };
-window.PG.Ait.boot(SDK, { scripts: ['pg/sprites.js', 'pg/levels.js', 'pg/audio.js', 'pg/net.js', 'pg/game.js'] });
+window.PG.Ait.boot(SDK, { scripts: ['sprites', 'animals', 'monsters', 'levels', 'fine', 'scenes', 'audio', 'net', 'game'].map((f) => `pg/${f}.js`) });

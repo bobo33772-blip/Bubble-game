@@ -109,7 +109,7 @@ flowchart LR
 
 - 모든 기능은 브랜치 → PR로 올라오고, PR마다 테스트가 돌고 **미리보기 주소**가 댓글로 달려요. 확인 후 main에 합치면 운영에 자동 배포돼요.
 - 게임 만들기: `node build.js` → `dist/` (Claude 아티팩트용 한 장짜리 HTML), `deploy/` (배포용: 앱 설치, 구글 로그인 저장)
-- 전체 테스트: `node tools/run-all.js` (헤드리스 크롬으로 240여 개 테스트를 돌려요)
+- 전체 테스트: `node tools/run-all.js` (헤드리스 크롬으로 350개 테스트를 돌려요)
 - 구글 로그인 저장 · 친구 기능 설정: [FIREBASE-SETUP.md](FIREBASE-SETUP.md) · 보안 규칙: [firebase/firestore.rules](firebase/firestore.rules)
 - 온라인 방: Cloudflare 중계 서버(`cloudflare/`)를 거쳐요. 설정: [CLOUDFLARE-SETUP.md](CLOUDFLARE-SETUP.md) (Worker 주소는 GitHub 변수 `RELAY_URL`). 없으면 예전처럼 PeerJS 직접 연결
 - **앱인토스 (토스 미니앱)**: `toss/` 폴더에서 `npm ci` 한 번, 그다음 `npm run build` → `toss/ppodeuk-bath.ait` (콘솔의 앱 번들에 올려 토스앱 테스트 QR로 열어요). 토스판은 구글 로그인 · Firebase 없이 토스 게임 키로 온라인을 열고 (같은 중계 서버의 토스 전용 방), 배틀 · 파티는 트로피가 오가지 않는 친선 경기예요. 설계와 주인 할 일: [design/toss.md](design/toss.md)
@@ -119,7 +119,11 @@ flowchart LR
 | 폴더 · 파일 | 내용 |
 |---|---|
 | `src/game.js` | 게임 엔진 (물리, 동물 특기, 몬스터 · 보스, 온라인, 트로피, 상점 · 뽑기, 로그인 저장, 친구) |
-| `src/sprites.js` | 픽셀 그림 (동물, 몬스터, 아이템, 뽑기 기계) |
+| `src/animals.js` | 동물 6마리 그림 (원본 그림 `tools/animals/source.webp` · `duck.webp`에서 `make.py`가 만들어요) |
+| `src/monsters.js` | 몬스터와 보스 그림 (`tools/monsters/make.py`가 만들어요) |
+| `src/scenes.js` | 테마 5개의 목욕탕 배경 |
+| `src/fine.js` | 배경 · 발판 · 거품을 동물과 같은 픽셀 크기로 맞추고, 등불 빛을 발판에 비춰요 |
+| `src/sprites.js` | 픽셀 그림 (아이템, 거품, 뽑기 기계) |
 | `src/levels.js` | 24개 탕과 배틀 경기장 |
 | `src/audio.js` · `src/net.js` | 효과음 · 음악 / 온라인 연결 (중계 서버, PeerJS, Claude 방) |
 | `src/page.html` | 화면 틀과 메뉴 |

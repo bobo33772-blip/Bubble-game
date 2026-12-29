@@ -49,8 +49,14 @@
   // drawing (2026-10-17): the start, mid-round after walking / jumping, a duck bubble in flight. Re-taken 2026-10-20 when
   // 혼자 하기 went to 4 lives (SOLO_LIVES): the HUD shows a 4th life icon, nothing else moved. Re-taken 2026-12-23 for the
   // places behind the maps (scenes.js): with main's buildRoundCanvas and drawWisps put back, the build still gave the
-  // old three (1098794199, 1667819248, 319467662), so only the background moved
-  const BASE = [1660804477, -1630013364, -692927246];
+  // old three (1098794199, 1667819248, 319467662), so only the background moved. Re-taken
+  // 2026-12-29 for the new animals (animals.js) and monsters (monsters.js) on the 3x canvas, all of its cells hashed now:
+  // one sample per game pixel against the build before showed only the animal, the monsters and the life icons moved
+  // (and see-through things and the water rounding a colour up to 3 of 255 the other way on the opaque canvas)
+  // Re-taken the same day for one pixel size all over (fine.js, design/fine-grid.md): with only that taken out again (the old
+  // places, bubbles as they were, no contact shade) the build gave the three before exactly (286301197, 1462873744, 1368792520)
+  // - and once more for the dots of the scrub mitts in the first place (-209132077, -679051449, 706056220 before them)
+  const BASE = [-1650345040, 1653436611, -1256423016];
   const SLOT_COLS = ['#ffd447', '#f6a6bd', '#7fdcc8', '#8dc9ff'];
   const SLOT_RAMP = [
     ['#fff1a6', '#ffd447', '#e39a1e', '#a8661a'],
@@ -58,20 +64,22 @@
     ['#c6f6e6', '#7fdcc8', '#3fa587', '#22705a'],
     ['#d4ebff', '#8dc9ff', '#4f8fd6', '#2d5b9a'],
   ];
-  const INK = '#1c1530', PF_TOP = 16, W = 256, H = 224, WALL_L = 16;
+  const INK = '#1c1530', PF_TOP = 16, W = 256, H = 224, WALL_L = 16, K = 3, FR = 24 * K;
+  const LETTERS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const DUCK_Y = '#fee25f';   // (the duck's own body colour, ramp step 1: src/animals.js)
   const rgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
   const hex = (a) => '#' + [a[0], a[1], a[2]].map((v) => v.toString(16).padStart(2, '0')).join('');
   const dist = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
 
   function run() {
     const D = PG.debug, G = D.G, L = D.local, S = () => D.getState();
-    const cv = document.getElementById('pg-canvas'), cx = cv.getContext('2d');
+    const cv = document.getElementById('pg-canvas'), cx = pgView(cv), raw = cv.getContext('2d');   // (raw: the canvas's own pixels, K a game pixel)
     if (PHONE) window.dispatchEvent(new Event('touchstart')); // (the page's touch mode: the 11 px tag floor)
     const P = (slot) => G.players.find((p) => p.slot === slot);
     const step = (n) => D.step(n === undefined ? 1 : n);
     const render = () => D.step(0);
-    const hashRect = (x, y, w, h) => { const d = cx.getImageData(x, y, w, h).data; let s = 0; for (let i = 0; i < d.length; i++) s = (Math.imul(s, 31) + d[i]) | 0; return s; };
-    const px = (x, y) => Array.from(cx.getImageData(x | 0, y | 0, 1, 1).data);
+    const hashRect = (x, y, w, h) => { const d = raw.getImageData(x * K, y * K, w * K, h * K).data; let s = 0; for (let i = 0; i < d.length; i++) s = (Math.imul(s, 31) + d[i]) | 0; return s; };
+    const px = (x, y) => Array.from(cx.getImageData(x | 0, y | 0, 1, 1).data), pxRaw = (x, y) => Array.from(raw.getImageData(x, y, 1, 1).data);
     const is = (x, y, h) => dist(px(x, y), rgb(h)) === 0;
     const release = () => { for (let s = 0; s < 4; s++) for (const a of ['left', 'right', 'jump', 'shoot']) D.press(a, false, s); };
     const quiet = () => { G.parts = []; G.kfx = []; G.pops = []; G.words = []; G.wisps = []; G.banner = null; G.bannerQ = []; G.shake = 0; G.foam = []; };
@@ -101,14 +109,14 @@
     const calm = () => { for (const p of G.players) { p.invuln = 0; p.sq = 0; if (p.fx) p.fx.sq = 0; } quiet(); };
     // the drawn frame of a standing player: [name, fi] (idle; frame by G.frame as drawPlayer picks it)
     const idleOf = (p) => [p.char + '_idle', (G.frame / 30) | 0];
-    // canvas pixels under p's 16x16 box against its (twin) idle frame where that frame is opaque: the share that match
+    // canvas pixels under p's 24x24 frame (feet on its box's bottom, FR x FR canvas pixels) against its (twin) idle frame where that frame is opaque: the share that match
     function bodyMatch(p) {
       const [name, fi] = idleOf(p), fr = D.twinPixels(name, fi, p.twin ? p.slot : 0);
-      const X = Math.round(p.x), Y = Math.round(p.y), img = cx.getImageData(X, Y, 16, 16).data, flip = p.facing < 0;
+      const X = (Math.round(p.x) - 4) * K, Y = (Math.round(p.y) - 8) * K, img = raw.getImageData(X, Y, FR, FR).data, flip = p.facing < 0;
       let n = 0, ok = 0;
-      for (let r = 0; r < 16; r++) for (let c = 0; c < 16; c++) {
-        const o = (r * 16 + c) * 4; if (!fr.data[o + 3]) continue;
-        const q = (r * 16 + (flip ? 15 - c : c)) * 4; n++;
+      for (let r = 0; r < FR; r++) for (let c = 0; c < FR; c++) {
+        const o = (r * FR + c) * 4; if (!fr.data[o + 3]) continue;
+        const q = (r * FR + (flip ? FR - 1 - c : c)) * 4; n++;
         if (img[q] === fr.data[o] && img[q + 1] === fr.data[o + 1] && img[q + 2] === fr.data[o + 2]) ok++;
       }
       return n ? ok / n : 0;
@@ -116,19 +124,19 @@
     // the canvas pixel where p's NATURAL idle frame has palette colour `h` (the first such pixel), or null
     function pixelWhere(p, h) {
       const [name, fi] = idleOf(p), fr = D.twinPixels(name, fi, 0), want = rgb(h), flip = p.facing < 0;
-      for (let r = 0; r < 16; r++) for (let c = 0; c < 16; c++) {
-        const o = (r * 16 + c) * 4;
-        if (fr.data[o + 3] && dist([fr.data[o], fr.data[o + 1], fr.data[o + 2]], want) === 0) return px(Math.round(p.x) + (flip ? 15 - c : c), Math.round(p.y) + r);
+      for (let r = 0; r < FR; r++) for (let c = 0; c < FR; c++) {
+        const o = (r * FR + c) * 4;
+        if (fr.data[o + 3] && dist([fr.data[o], fr.data[o + 1], fr.data[o + 2]], want) === 0) return pxRaw((Math.round(p.x) - 4) * K + (flip ? FR - 1 - c : c), (Math.round(p.y) - 8) * K + r);
       }
       return null;
     }
-    // the ring at p's widest row: [1 px out, 2 px out] canvas pixels
+    // the ring at p's widest row: [inside its 1 px colour band, inside the ink round that] canvas pixels
     function ringAt(p) {
       const [name, fi] = idleOf(p), fr = D.twinPixels(name, fi, 0), flip = p.facing < 0;
       let best = -1, row = -1;
-      for (let r = 0; r < 16; r++) for (let c = 15; c >= 0; c--) if (fr.data[(r * 16 + c) * 4 + 3]) { if (c > best) { best = c; row = r; } break; }
-      const X = Math.round(p.x), Y = Math.round(p.y) + row;
-      return flip ? [px(X + 15 - best - 1, Y), px(X + 15 - best - 2, Y)] : [px(X + best + 1, Y), px(X + best + 2, Y)];
+      for (let r = 0; r < FR; r++) for (let c = FR - 1; c >= 0; c--) if (fr.data[(r * FR + c) * 4 + 3]) { if (c > best) { best = c; row = r; } break; }
+      const X = (Math.round(p.x) - 4) * K, Y = (Math.round(p.y) - 8) * K + row;
+      return flip ? [pxRaw(X + FR - 1 - best - 2, Y), pxRaw(X + FR - 1 - best - K - 1, Y)] : [pxRaw(X + best + 2, Y), pxRaw(X + best + K + 1, Y)];
     }
     // the invulnerability blink's "off" phase ((G.frame >> 2) & 1 === 0): bodies and rings hidden, markers drawn
     const blinkOff = () => { for (const p of G.players) p.invuln = 60; G.frame = 8000; quiet(); render(); };
@@ -174,6 +182,16 @@
       const h = soloHashes();
       if (J(h) !== J(BASE)) return 'hashes ' + J(h) + ' baseline ' + J(BASE);
     });
+    t('1 solo: every animal: the 4 life icons are its own, 8 px each (9 apart), at the canvas\'s own density', () => {
+      const why = [];
+      for (const c of ['duck', 'capy', 'otter', 'penguin', 'cat', 'frog']) {
+        D.start(0, c); D.setInvincible(true); step(0);
+        const a = D.twinPixels('life_' + c, 0, 0); if (!a || a.width !== 8 * K) { why.push(c + ' art'); continue; }
+        const at = (i) => raw.getImageData((4 + i * 9) * K, 0, 8 * K, 8 * K).data, bg = raw.getImageData(45 * K, 0, 1, 1).data;
+        for (let i = 0; i < 4; i++) { const d = at(i); let bad = 0; for (let o = 0; o < d.length; o += 4) for (let k = 0; k < 3; k++) if (d[o + k] !== (a.data[o + 3] ? a.data[o + k] : bg[k])) { bad++; break; } if (bad) why.push(c + ' ' + i + ': ' + bad + ' cells'); }
+      }
+      D.setInvincible(false); if (why.length) return why.join(', ');
+    });
     t('1 solo: looks() is empty, no name tag shown', () => {
       if (looks().length) return J(looks());
       if ([...document.querySelectorAll('#pg-tags .pg-tag')].some((e) => !e.hidden)) return 'a tag is shown';
@@ -187,14 +205,14 @@
       if (J(l.map((o) => o.twin)) !== J([false, true, true, true])) return J(l.map((o) => o.twin));
       if (J(l.map((o) => o.num)) !== J(['1', '2', '3', '4'])) return J(l.map((o) => o.num));
     });
-    t('2 four ducks: every body drawn in its seat\'s ramp (slot 1 #ffd23c natural, slot 2 ' + SLOT_RAMP[1][1] + ', ...)', () => {
+    t('2 four ducks: every body drawn in its seat\'s ramp (slot 1 ' + DUCK_Y + ' natural, slot 2 ' + SLOT_RAMP[1][1] + ', ...)', () => {
       battle(D4, 0); render();
       for (const p of G.players) {
         const m = bodyMatch(p); if (m < 0.98) return 'slot ' + p.slot + ' body match ' + m.toFixed(3);
-        const c = pixelWhere(p, '#ffd23c'), want = p.slot === 0 ? '#ffd23c' : SLOT_RAMP[p.slot][1];
+        const c = pixelWhere(p, DUCK_Y), want = p.slot === 0 ? DUCK_Y : SLOT_RAMP[p.slot][1];
         if (!c || dist(c, rgb(want)) !== 0) return 'slot ' + p.slot + ' body ' + (c && hex(c)) + ' want ' + want;
       }
-      info('four ducks: body pixel (natural Y) ' + G.players.map((p) => hex(pixelWhere(p, '#ffd23c'))).join(' '));
+      info('four ducks: body pixel (natural Y) ' + G.players.map((p) => hex(pixelWhere(p, DUCK_Y))).join(' '));
     });
     t('2 four ducks: the ring - the slot colour 1 px outside the silhouette, the ink 2 px outside', () => {
       battle(D4, 0); render();
@@ -208,7 +226,7 @@
       battle(D4, 0); render();
       const X = [1, 53, 153, 205];
       for (const p of G.players) {
-        const fr = D.twinPixels('life_duck', 0, p.slot), img = cx.getImageData(X[p.slot] + 8, 0, fr.width, fr.height).data;
+        const fr = D.twinPixels('life_duck', 0, p.slot), img = raw.getImageData((X[p.slot] + 8) * K, 0, fr.width, fr.height).data;
         let n = 0, ok = 0;
         for (let o = 0; o < fr.data.length; o += 4) if (fr.data[o + 3]) { n++; if (img[o] === fr.data[o] && img[o + 1] === fr.data[o + 1] && img[o + 2] === fr.data[o + 2]) ok++; }
         if (!n || ok / n < 0.99) return 'slot ' + p.slot + ' icon ' + ok + '/' + n;
@@ -247,7 +265,9 @@
     // protection - Safari 26 by default, Firefox / Brave private modes - adds noise to every readback, so a twin kept
     // speckles of the first copy's colour. Every twin frame is made here under such noise, then read back clean)
     t('2 twins come from the art, never a canvas read back: under noisy readback every twin pose / icon / portrait of every animal is exactly its ramp swap', () => {
-      const KEYS = PG.TWIN_KEYS, PAL = PG.PALETTE, SPS = PG.SPRITES, gid = CanvasRenderingContext2D.prototype.getImageData;
+      const ANI = PG.ANIMALS, KEYS = {}, gid = CanvasRenderingContext2D.prototype.getImageData;
+      // (each animal's ramp colours -> their step: its letters stand for its own palette, a the first)
+      for (const c in ANI) { KEYS[c] = {}; const pal = ANI[c].pal.split(' '); for (const k in ANI[c].twin) KEYS[c]['#' + pal[LETTERS.indexOf(k)]] = ANI[c].twin[k]; }
       let seed = 11, noisy = true;
       const rnd = () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 4294967296);
       CanvasRenderingContext2D.prototype.getImageData = function () {
@@ -260,7 +280,7 @@
         D.twinReset();
         for (const c of Object.keys(KEYS)) {
           for (const n of ['idle', 'walk', 'jump', 'fall', 'shoot', 'die', 'trapped', 'glide', 'slam', 'dash', 'slide', 'flip'].map((a) => c + '_' + a).concat(['life_' + c, 'portrait_' + c])) {
-            for (let i = 0; SPS[n] && i < SPS[n].length; i++) list.push([c, n, i]);
+            for (let i = 0, m = D.frames(n).length; i < m; i++) list.push([c, n, i]);
           }
         }
         for (const [, n, i] of list) for (const s of [1, 2, 3]) D.twinPixels(n, i, s);   // made under noise (these reads are dropped)
@@ -269,7 +289,7 @@
           const nat = D.twinPixels(n, i, 0).data;
           for (const s of [1, 2, 3]) {
             const tw = D.twinPixels(n, i, s).data, to = {};
-            for (const k in KEYS[c]) to[PAL[k].toLowerCase()] = rgb(SLOT_RAMP[s][KEYS[c][k]]);
+            for (const k in KEYS[c]) to[k] = rgb(SLOT_RAMP[s][KEYS[c][k]]);
             let off = 0;
             for (let o = 0; o < nat.length; o += 4) {
               if (nat[o + 3] !== tw[o + 3]) { off++; continue; }
@@ -291,10 +311,10 @@
       L.removePlayer(0); calm(); render();
       const p = P(1);
       if (!p.twin || !lk(1).twin) return 'slot 2 twin after the leave ' + p.twin;
-      const c = pixelWhere(p, '#ffd23c'); if (!c || dist(c, rgb(SLOT_RAMP[1][1]))) return 'slot 2 colour ' + (c && hex(c));
+      const c = pixelWhere(p, DUCK_Y); if (!c || dist(c, rgb(SLOT_RAMP[1][1]))) return 'slot 2 colour ' + (c && hex(c));
       D.rematch(); calm(); render();
       if (P(1).twin || P(2).twin !== true || P(3).twin !== true) return 'after 한 판 더 ' + J(looks().map((o) => [o.slot, o.twin]));
-      const c2 = pixelWhere(P(1), '#ffd23c'); if (!c2 || dist(c2, rgb('#ffd23c'))) return 'slot 2 after 한 판 더 ' + (c2 && hex(c2));
+      const c2 = pixelWhere(P(1), DUCK_Y); if (!c2 || dist(c2, rgb(DUCK_Y))) return 'slot 2 after 한 판 더 ' + (c2 && hex(c2));
     });
     t('3 mixed animals: only repeats are twins (duck, frog, duck, frog -> no, no, yes, yes)', () => {
       battle(['duck', 'frog', 'duck', 'frog'], 0);
@@ -403,7 +423,7 @@
       for (let s = 0; s < 4; s++) {
         let ink = 0; for (let x = X[s]; x < X[s] + 7; x++) for (let y = 0; y < 9; y++) if (box(x, y) === '#0a1a1d') ink++;
         if (ink < 4) return 'slot ' + (s + 1) + ' number pixels ' + ink;
-        const ic = D.twinPixels('life_' + P(s).char, 0, 0), img = cx.getImageData(X[s] + 8, 0, 8, 8).data;
+        const ic = D.twinPixels('life_' + P(s).char, 0, 0), img = raw.getImageData((X[s] + 8) * K, 0, 8 * K, 8 * K).data;
         let ok = 0, n = 0; for (let o = 0; o < ic.data.length; o += 4) if (ic.data[o + 3]) { n++; if (img[o] === ic.data[o] && img[o + 1] === ic.data[o + 1] && img[o + 2] === ic.data[o + 2]) ok++; }
         if (ok / n < 0.99) return 'slot ' + (s + 1) + ' icon';
         let sc = 0; for (let x = X[s] + 17; x < X[s] + 23; x++) for (let y = 1; y < 8; y++) if (box(x, y) === SLOT_COLS[s]) sc++;
@@ -775,7 +795,7 @@
       sets.forEach(([lab, chars], r) => idx.forEach((i, c) => {
         setup(kind, (k) => (k === 'chars' ? chars : k === 'arena' || k === 'round' ? String(i) : null));
         const x = c * (256 * K + 8), y = r * (224 * K + 22);
-        sx.drawImage(src, 0, 0, 256, 224, x, y + 20, 256 * K, 224 * K);
+        sx.drawImage(src, x, y + 20, 256 * K, 224 * K);
         sx.fillStyle = '#fff'; sx.font = '16px sans-serif'; sx.fillText(kind + ' ' + i + ' ' + lab, x + 4, y + 15);
       }));
       document.body.appendChild(sh);
@@ -853,7 +873,7 @@
       const o = document.createElement('canvas'); o.width = z[2] * k; o.height = z[3] * k;
       o.style.cssText = 'position:fixed;left:0;top:0;z-index:99999;background:#000;image-rendering:pixelated';
       const ox = o.getContext('2d'); ox.imageSmoothingEnabled = false;
-      const paint = () => { ox.clearRect(0, 0, o.width, o.height); ox.drawImage(src, z[0], z[1], z[2], z[3], 0, 0, o.width, o.height); requestAnimationFrame(paint); };
+      const paint = () => { ox.clearRect(0, 0, o.width, o.height); ox.drawImage(src, z[0] * 3, z[1] * 3, z[2] * 3, z[3] * 3, 0, 0, o.width, o.height); requestAnimationFrame(paint); };
       document.body.appendChild(o); paint();
     }
     console.log('DIST SHOT ' + which + ' ' + JSON.stringify(D.looks()));

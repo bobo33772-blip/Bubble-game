@@ -45,7 +45,7 @@
       D.setInvincible(true); release(D);
       D.step(110);
       const ox = (n % 3) * (cw + 4), oy = ((n / 3) | 0) * (ch + 4);
-      x.drawImage(gameCanvas(), 0, 0, 256, 224, ox, oy, cw, 224 * S);
+      x.drawImage(gameCanvas(), ox, oy, cw, 224 * S);
       // spawn cells (outline of the 16x16 body at the spawn) + slot number
       L.players.forEach((s, k) => {
         const bx = (s.col * TS - 4) * S, by = ((s.row + 1) * TS) * S;
@@ -72,7 +72,7 @@
       D.setInvincible(true); release(D);
       D.step(110);
       const ox = (i % 2) * (cw + 4), oy = ((i / 2) | 0) * (ch + 4);
-      x.drawImage(gameCanvas(), 0, 0, 256, 224, ox, oy, cw, ch);
+      x.drawImage(gameCanvas(), ox, oy, cw, ch);
       // the respawn guard of spawnArenaEnemy: |player.x - col*8| < 40 && |player.y - row*8| < 32
       A.enemySpawns.forEach((s) => {
         x.strokeStyle = 'rgba(255,64,64,0.9)'; x.lineWidth = 2;

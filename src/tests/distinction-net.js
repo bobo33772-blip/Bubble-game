@@ -78,7 +78,7 @@
   const L = (fr) => fr.D.looks();
   const me = (fr) => fr.G.localSlot;
   const tagEls = (fr) => Array.from(fr.w.document.querySelectorAll('#pg-tags .pg-tag')).filter((e) => !e.hidden);
-  const px = (fr, x, y) => { const d = fr.w.document.getElementById('pg-canvas').getContext('2d').getImageData(x, y, 1, 1).data; return '#' + [d[0], d[1], d[2]].map((v) => v.toString(16).padStart(2, '0')).join(''); };
+  const px = (fr, x, y) => { const d = pgView(fr.w.document.getElementById('pg-canvas')).getImageData(x, y, 1, 1).data; return '#' + [d[0], d[1], d[2]].map((v) => v.toString(16).padStart(2, '0')).join(''); };
   const cards = (fr) => Array.from(fr.w.document.querySelectorAll('#pg-room-players > li'));
   const canvasHash = (cv) => { const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; let s = 0; for (let i = 0; i < d.length; i++) s = (Math.imul(s, 31) + d[i]) | 0; return s; };
 

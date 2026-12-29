@@ -96,7 +96,7 @@
     const cx = rb.getContext('2d', { willReadFrequently: true });
     function blinking(b, age) {
       const keep = G.frame, x = Math.max(0, Math.round(b.x) - 4), y = Math.max(0, Math.round(b.y) - 4);
-      const box = () => { cx.clearRect(0, 0, 24, 24); cx.drawImage(cv, x, y, 24, 24, 0, 0, 24, 24); return Array.from(cx.getImageData(0, 0, 24, 24).data).join(','); };
+      const box = () => { cx.clearRect(0, 0, 24, 24); cx.drawImage(cv, x * 3, y * 3, 72, 72, 0, 0, 24, 24); return Array.from(cx.getImageData(0, 0, 24, 24).data).join(','); };
       b.age = age; G.frame = 8; D.step(0); const a = box();
       b.age = age; G.frame = 12; D.step(0); const c = box();
       G.frame = keep;
