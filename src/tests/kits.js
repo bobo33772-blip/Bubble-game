@@ -942,7 +942,7 @@
         // resets neither: redraw this same state at one fixed frame number, without wisps / banners / word pops, so
         // only the bubble and its blower can differ)
         G.frame = 4321; G.banner = null; G.bannerQ = []; G.words = []; G.wisps = []; D.step(0);
-        const x = cv.getContext('2d').getImageData(Math.round(b.x) - 6, Math.round(b.y) - 6, 28, 28).data;
+        const x = pgView(cv).getImageData(Math.round(b.x) - 6, Math.round(b.y) - 6, 28, 28).data;
         let h = 0; for (let i = 0; i < x.length; i++) h = (Math.imul(h, 31) + x[i]) | 0;
         return h;
       };

@@ -34,7 +34,7 @@
 // 앱인토스 (design/toss.md 2): node build.js --toss (or PG_TOSS=1; toss/'s `npm run pg`) writes the Toss variant of the
 // deploy page into the Vite project toss/ - toss/index.html (no service worker, manifest, CDNs, Firebase, Google
 // sign-in or TURN list; the relay line with the Toss space 't', TOSS_RELAY below; one module entry, /src/main.js, which
-// bundles the SDK, PeerJS and the fonts and boots src/ait.js) and the five engine files as toss/public/pg/*.js
+// bundles the SDK, PeerJS and the fonts and boots src/ait.js) and the engine files (ORDER) as toss/public/pg/*.js
 // (game.js without its <ait-cut> regions) - and NOTHING outside toss/ and the
 // C:/Temp outputs: no dist/, no deploy/ (nor its C:/Temp copy), no itch zip, no .firebaserc (it never reads
 // firebase.config.json, so a deploy written by it would lack the cloud). Every build, with or without the flag, also
@@ -53,7 +53,7 @@ const TOSS = process.argv.includes('--toss') || process.env.PG_TOSS === '1';
 if (TOSS && PREVIEW) throw new Error('--toss and PG_PREVIEW do not mix');
 const tossRules = require('./tools/toss-rules');
 const src = path.join(root, 'src');
-const ORDER = ['sprites.js', 'levels.js', 'scenes.js', 'audio.js', 'net.js', 'game.js'];
+const ORDER = ['sprites.js', 'animals.js', 'monsters.js', 'levels.js', 'fine.js', 'scenes.js', 'audio.js', 'net.js', 'game.js'];
 const PEERJS = 'https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js';
 // Subresource Integrity for exactly that file (the sha512 cdnjs publishes for peerjs 1.5.4 / peerjs.min.js): a changed
 // CDN file is refused by the browser instead of running with access to the game and its data connections
@@ -495,13 +495,18 @@ if (fbConf && !TOSS && !process.env.PG_FIREBASE_CONFIG) {
 // tools/run-all.js counts as failures (the page must run with zero console errors).
 const HOOK = '<script>(function(){var c=window.console;if(!c||c.__pgHook)return;c.__pgHook=1;' +
   '["error","warn"].forEach(function(k){var f=c[k];c[k]=function(){try{c.log("CONSOLE-"+k.toUpperCase()+" "+Array.prototype.map.call(arguments,function(a){return a&&a.stack?a.stack:String(a);}).join(" "));}catch(e){}return f.apply(c,arguments);};});})();</script>';
+// pgView(canvas, w): reads a canvas of whole-number density in its w-wide logical pixels (the game screen: 256) - the middle
+// cell of each - for the drivers that look at what is drawn at a game position
+const VIEW = '<script>window.pgView=function(cv,w){var x=cv.getContext("2d"),k=cv.width/(w||256),m=k>>1;return{canvas:cv,getImageData:function(X,Y,W,H){' +
+  'var s=x.getImageData(X*k,Y*k,W*k,H*k).data,d=new Uint8ClampedArray(W*H*4);for(var r=0;r<H;r++)for(var c=0;c<W;c++){var a=((r*k+m)*W*k+c*k+m)*4,b=(r*W+c)*4;' +
+  'd[b]=s[a];d[b+1]=s[a+1];d[b+2]=s[a+2];d[b+3]=s[a+3];}return{width:W,height:H,data:d};}};};</script>\n';
 const testsDir = path.join(src, 'tests');
 if (fs.existsSync(testsDir)) {
   // (toss.js / toss-fake.js: test-toss.html below is their page - the Toss shape over a fake SDK, not the artifact)
   for (const f of fs.readdirSync(testsDir).filter((n) => n.endsWith('.js') && n !== 'toss.js' && n !== 'toss-fake.js')) {
     const drv = fs.readFileSync(path.join(testsDir, f), 'utf8');
     if (/<\/script/i.test(drv)) console.warn(`WARNING tests/${f} contains a literal "</script" - its test page will break`);
-    fs.writeFileSync(path.join(T, `test-${f.replace(/\.js$/, '')}.html`), wrap(`${out}\n<script>\n${drv}\n</script>`, HOOK));
+    fs.writeFileSync(path.join(T, `test-${f.replace(/\.js$/, '')}.html`), wrap(`${out}\n<script>\n${drv}\n</script>`, HOOK + VIEW));
   }
 }
 // ---- the 앱인토스 test pages (design/toss.md 15): src/ait.js and the fake SDK beside the C:/Temp copy of the Toss page;

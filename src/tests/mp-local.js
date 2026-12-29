@@ -86,13 +86,13 @@
       if (cs.map((c) => c.hue).join() !== '#ffe36b,#ffa98a,#5fe0c8,#9fdcff,#c9a8ff,#9be86a') return 'hues ' + cs.map((c) => c.hue).join();
       if (D.slotColors().join() !== '#ffd447,#f6a6bd,#7fdcc8,#8dc9ff') return D.slotColors().join();
     });
-    t('every animal has all its frames (art or stand-in): anims 16x16, life 8x8, portrait 32x32; UI crown / tag / ready', () => {
+    t('every animal has all its frames (art or stand-in): anims 24x24 (the bubbles 16x16), life 8x8, portrait 22x22; UI crown / tag / ready', () => {
       const want = { idle: 2, walk: 4, jump: 1, fall: 1, shoot: 1, die: 4, trapped: 2, ghost: 2 };
       for (const c of ['duck', 'capy', 'otter', 'penguin', 'cat', 'frog']) {
-        for (const a in want) { const fr = D.frames(c + '_' + a); if (fr.length !== want[a] || fr.some((s) => s[0] !== 16 || s[1] !== 16)) return c + '_' + a + ' ' + JSON.stringify(fr); }
+        for (const a in want) { const fr = D.frames(c + '_' + a); if (fr.length !== want[a] || fr.some((s) => { const z = a === 'trapped' || a === 'ghost' ? 16 : 24; return s[0] !== z || s[1] !== z; })) return c + '_' + a + ' ' + JSON.stringify(fr); }
         const l = D.frames('life_' + c), pt = D.frames('portrait_' + c);
         if (l.length !== 1 || l[0][0] !== 8 || l[0][1] !== 8) return 'life_' + c + ' ' + JSON.stringify(l);
-        if (pt.length !== 1 || pt[0][0] !== 32 || pt[0][1] !== 32) return 'portrait_' + c + ' ' + JSON.stringify(pt);
+        if (pt.length !== 1 || pt[0][0] !== 22 || pt[0][1] !== 22) return 'portrait_' + c + ' ' + JSON.stringify(pt);
       }
       const cr = D.frames('crown'), tg = D.frames('tag_arrow'), rd = D.frames('ready');
       if (cr.length !== 1 || cr[0].join() !== '8,8') return 'crown ' + JSON.stringify(cr);

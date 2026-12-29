@@ -745,7 +745,7 @@
   // ---------------------------------------------------------------- 5b. the new games' machinery (party-games 3, 13.1.1)
   const MK = () => K.MILK;
   // (gold pixels on the ring's top arc - 240-300 degrees: clear of the 32 px bottle, the fridge's bottles and the counter's edge)
-  const goldish = (X, Y, R) => { const x = $('pg-canvas').getContext('2d'); let n = 0; for (let a = 240; a <= 300; a += 2) { const q = a * Math.PI / 180, px = x.getImageData(Math.round(X + Math.cos(q) * R), Math.round(Y + Math.sin(q) * R), 1, 1).data; if (px[0] > 200 && px[1] > 150 && px[2] < 140) n++; } return n; };
+  const goldish = (X, Y, R) => { const x = pgView($('pg-canvas')); let n = 0; for (let a = 240; a <= 300; a += 2) { const q = a * Math.PI / 180, px = x.getImageData(Math.round(X + Math.cos(q) * R), Math.round(Y + Math.sin(q) * R), 1, 1).data; if (px[0] > 200 && px[1] > 150 && px[2] < 140) n++; } return n; };
   function machineryTests() {
     P.vclock(true, 1000);
     // the stage: everyone parked on STAGE_X, no blink; walking and blowing do nothing; the HUD's centre is the round
@@ -800,7 +800,7 @@
     const ft = PS().total, fn = PS().mini.n; toPlaying(); P.skip(); toCard(); const ct = PS().total; P.fast(false);
     ok('fastSecs: the fast party gives 바나나우유 its 30 s (and 4 rounds), 왕관 its 12 s', ft === 30 * 60 && fn === MK().fast && ct === 12 * 60, [ft, fn, ct]);
     // the HUD: no magazine pips in a noFire game (seat 1's panel at x 1: its pips at x 48, the bottom one y 11..13)
-    const pip = () => { const d = $('pg-canvas').getContext('2d').getImageData(48, 12, 1, 1).data; return d[0] > 200 && d[1] > 200 && d[2] > 200; };
+    const pip = () => { const d = pgView($('pg-canvas')).getImageData(48, 12, 1, 1).data; return d[0] > 200 && d[1] > 200 && d[2] > 200; };
     party(['duck', 'cat'], { plan: ['crown', 'milk'] }); toPlaying(); step(2); const pipC = pip();
     P.skip(); toCard(); toPlaying(); step(2); const pipM = pip();
     ok('HUD: the magazine pips show in 왕관 뺏기, not in 바나나우유 (noFire)', pipC && !pipM, [pipC, pipM]);
@@ -1488,7 +1488,7 @@
     // a shared 1st: two gold blocks, two 1s, "1위" twice for screen readers
     party(['duck', 'cat'], { plan: ['crown'] });
     toPlaying(); P.skip(); until(() => G.mode === 'podium', 1500); step(5);
-    const cv = $('pg-canvas'), x = cv.getContext('2d');
+    const cv = $('pg-canvas'), x = pgView(cv);
     const px = (X, Y) => Array.from(x.getImageData(X, Y, 1, 1).data.slice(0, 3));
     const gold = [255, 212, 71], strip = (X, Y) => { let n = 0; for (let k = 0; k < 8; k++) if (same(px(X + k, Y), gold)) n++; return n >= 6; }; // (confetti may cross a pixel)
     ok('podium: a shared 1st - two 1st places, both blocks gold, "1위" twice in the screen-reader line', PS().podium && same(PS().podium.pl, [1, 1]) && strip(128 - 12, 113) && strip(92 - 12, 123) && ($('pg-podium-sum').textContent.match(/1위/g) || []).length === 2,
@@ -1839,6 +1839,9 @@
     const sm = /shot=([a-z]+)/.exec(location.hash);
     if (sm) { await shot(sm[1]); return; }
     const steps = FIT_ONLY ? [fitTests] : [rotationTests, pointTests, waterTests, soapTests, raftTests, crownTests, ballTests, machineryTests, milkTests, puffTests, sneakTests, noKoTests, cardFlowTests, beatTests, flowTests, coinTests, troTests, arenaTests, cardTests, fitTests, touchTests];
+    // (#part=1 / #part=2: the two halves, run side by side by tools/run-all.js - one run of it all outgrew its two minutes)
+    const pt = /part=([12])/.exec(location.hash), mid = steps.indexOf(cardFlowTests);
+    if (pt) steps.splice(...(pt[1] === '1' ? [mid, steps.length] : [0, mid]));
     for (const f of steps) {
       try { await f(); } catch (e) { fail++; log('PARTY FAIL ' + f.name + ' threw: ' + (e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : e)); }
     }

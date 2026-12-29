@@ -809,12 +809,16 @@ window.PG = window.PG || {};
     return SPR_SIZE[name] || [16, 16];
   }
 
-  function finishFrame(c) {
-    const w = c.width, h = c.height;
+  // the density of the screen: RES canvas pixels per game pixel (256 x 224). The animals are drawn at it (src/animals.js,
+  // 3 art cells per game pixel, design/animals.md); every other sprite is 1 art pixel per game pixel, as before. A frame
+  // carries its density k: f.c is (w * k) x (h * k) canvas pixels, w x h game pixels - whoever draws it passes f.w, f.h
+  const RES = 3;
+  function finishFrame(c, k) {
+    const w = c.width, h = c.height; k = k || 1;
     const m = mk(w, h), mx = m.getContext('2d'); mx.translate(w, 0); mx.scale(-1, 1); mx.drawImage(c, 0, 0);
     const wh = mk(w, h), wx = wh.getContext('2d'); wx.drawImage(c, 0, 0); wx.globalCompositeOperation = 'source-in'; wx.fillStyle = '#ffffff'; wx.fillRect(0, 0, w, h);
     const whm = mk(w, h), wmx = whm.getContext('2d'); wmx.translate(w, 0); wmx.scale(-1, 1); wmx.drawImage(wh, 0, 0);
-    return { c, m, wh, whm, w, h };
+    return { c, m, wh, whm, w: w / k, h: h / k, k };
   }
   function bakeFrame(rows, rgb) {
     if (typeof rows === 'string') rows = rows.split('\n');
@@ -905,6 +909,84 @@ window.PG = window.PG || {};
       if (!SPR['portrait_' + c] || !SPR['portrait_' + c].length) SPR['portrait_' + c] = [resized(idle(0), 32, 32)];
     }
   }
+  // ---- the animals' own art (PG.ANIMALS, src/animals.js): packed cells -> frames of density RES. A pose is 24x24 game
+  // pixels with the feet on its last row (drawEnt centres it on the 16 px body and stands it on the same floor line)
+  const ANI = { FW: 72, FH: 72, BUST: 66, LETTERS: 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ' };
+  const ANI_POSES = { idle: 'idle', walk: 'walk', jump: 'jump', fall: 'fall', shoot: 'shoot', glide: 'glide', slam: 'slam', dash: 'dash', slide: 'slide', flip: 'flip' };
+  const aniOf = (c) => (PG.ANIMALS && typeof PG.ANIMALS === 'object' && Object.prototype.hasOwnProperty.call(PG.ANIMALS, c) ? PG.ANIMALS[c] : null);
+  // [x, y, w, h, runs] -> a W x H grid of palette indexes (-1 = nothing)
+  function aniCells(q, W, H) {
+    const g = new Int8Array(W * H).fill(-1), re = /(\d*)([a-zA-Z.])/g; let m, i = 0;
+    while ((m = re.exec(q[4]))) {
+      const n = +m[1] || 1, v = m[2] === '.' ? -1 : ANI.LETTERS.indexOf(m[2]);
+      if (v >= 0) for (let j = i; j < i + n; j++) { const x = q[0] + (j % q[2]), y = q[1] + ((j / q[2]) | 0); if (x >= 0 && x < W && y >= 0 && y < H) g[y * W + x] = v; }
+      i += n;
+    }
+    return g;
+  }
+  // A frame made from its pixels d (RGBA, W x H cells): its canvases - as drawn, mirrored (m), its white silhouette (wh,
+  // whm) - are made when first asked for, straight from the pixels. No canvas is ever read back or drawn into another to
+  // build one: a new pose, its worn items and its ring come up in the middle of a match, and must not cost a frame
+  function fineFrame(d, W, H) {
+    const f = { px: d, w: W / RES, h: H / RES, k: RES }, made = {};
+    const paint = (flip, white) => {
+      const c = mk(W, H), x = c.getContext('2d'), id = x.createImageData(W, H), o = new Uint32Array(id.data.buffer), s = new Uint32Array(d.buffer, d.byteOffset, W * H);
+      for (let y = 0, i = 0; y < H; y++) for (let X = 0; X < W; X++, i++) { const v = s[flip ? y * W + W - 1 - X : i]; o[i] = white ? v | 0xffffff : v; if (!(v >>> 24)) o[i] = 0; }
+      x.putImageData(id, 0, 0); return c;
+    };
+    for (const [k, flip, white] of [['c', false, false], ['m', true, false], ['wh', false, true], ['whm', true, true]]) Object.defineProperty(f, k, { get: () => made[k] || (made[k] = paint(flip, white)) });
+    return f;
+  }
+  function aniFrame(g, W, H, pal) {
+    const d = new Uint8ClampedArray(W * H * 4);
+    for (let i = 0; i < g.length; i++) if (g[i] >= 0) { const q = pal[g[i]]; if (q) { d[i * 4] = q[0]; d[i * 4 + 1] = q[1]; d[i * 4 + 2] = q[2]; d[i * 4 + 3] = 255; } }
+    return fineFrame(d, W, H);
+  }
+  // the die tumble: the dizzy pose about its middle, q quarter turns
+  function aniTurn(g, W, H, q) {
+    let y0 = H; for (let i = 0; i < g.length && y0 === H; i++) if (g[i] >= 0) y0 = (i / W) | 0;
+    const o = new Int8Array(W * H).fill(-1), cy = (y0 + H) / 2, up = Math.round(cy - H / 2);   // (its middle on the frame's middle, so no turn is cut off)
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const v = g[y * W + x]; if (v < 0) continue;
+      let X = x, Y = y - up; for (let k = 0; k < q; k++) [X, Y] = [H - 1 - Y, X];
+      if (X >= 0 && X < W && Y >= 0 && Y < H) o[Y * W + X] = v;
+    }
+    return o;
+  }
+  // a small animal in the game's own soap bubble (trapped; a ghost: paler)
+  const pale = (v) => Math.round((255 * 0.5 + v * 0.375) / 0.875);   // (a ghost's colours: 3/4 there, half whitened)
+  function aniBubble(f, ghost, i) {
+    const n = 16 * RES, d = new Uint8ClampedArray(f.px), b = frameOf('bubble', i);
+    if (ghost) for (let o = 0; o < d.length; o += 4) if (d[o + 3]) { for (let k = 0; k < 3; k++) d[o + k] = pale(d[o + k]); d[o + 3] = 223; }
+    if (b && b.px) for (let y = 0, o = 0; y < n; y++) for (let x = 0; x < n; x++, o += 4) {
+      const q = (b.k > 1 ? y * n + x : ((y / RES) | 0) * b.w + ((x / RES) | 0)) * 4, a = b.px[q + 3] / 255, u = d[o + 3] / 255, v = a + u * (1 - a); if (!a) continue;
+      for (let k = 0; k < 3; k++) d[o + k] = (b.px[q + k] * a + d[o + k] * u * (1 - a)) / v; d[o + 3] = v * 255;
+    }
+    return fineFrame(d, n, n);
+  }
+  function bakeAnimals() {
+    for (const c of CHAR_IDS) {
+      const a = aniOf(c); if (!a) continue;
+      const pal = a.pal.split(' ').map((s) => hexRgba('#' + s)), fr = (q) => aniFrame(aniCells(q, ANI.FW, ANI.FH), ANI.FW, ANI.FH, pal);
+      for (const p in a.f) if (ANI_POSES[p]) SPR[c + '_' + p] = a.f[p].map(fr);
+      const dz = aniCells(a.f.dizzy[0], ANI.FW, ANI.FH);
+      SPR[c + '_die'] = [0, 1, 2, 3].map((q) => aniFrame(aniTurn(dz, ANI.FW, ANI.FH, q), ANI.FW, ANI.FH, pal));
+      const sm = aniFrame(aniCells(a.small, 16 * RES, 16 * RES), 16 * RES, 16 * RES, pal);
+      SPR[c + '_trapped'] = [0, 1].map((k) => aniBubble(sm, false, k)); SPR[c + '_ghost'] = [0, 1].map((k) => aniBubble(sm, true, k));
+      SPR['life_' + c] = [aniFrame(aniCells(a.life, 8 * RES, 8 * RES), 8 * RES, 8 * RES, pal)];
+      // the bust: the whole animal standing in a square, 3 cells of air under its feet
+      const q = a.f.idle[0]; SPR['portrait_' + c] = [aniFrame(aniCells([q[0] - 3, q[1] - 9, q[2], q[3], q[4]], ANI.BUST, ANI.BUST), ANI.BUST, ANI.BUST, pal)];
+    }
+  }
+  // the monsters' and bosses' own art (PG.MONSTERS, src/monsters.js), packed the same way; a caught one goes into the bubble
+  function bakeMonsters() {
+    const M = PG.MONSTERS; if (!M || typeof M !== 'object') return;
+    for (const name in M) {
+      const a = M[name]; if (!REQUIRED[name] || !a.f || a.f.length < REQUIRED[name]) continue;
+      const pal = a.pal.split(' ').map((s) => hexRgba('#' + s)), fr = a.f.map((q) => aniFrame(aniCells(q, a.n, a.n), a.n, a.n, pal));
+      SPR[name] = /_trapped$/.test(name) ? fr.map((f, k) => aniBubble(f, false, k)) : fr;
+    }
+  }
   function fallbackFrame(name, i) {
     const sz = sizeOf(name), w = sz[0], h = sz[1];
     const c = mk(w, h), x = c.getContext('2d');
@@ -962,16 +1044,23 @@ window.PG = window.PG || {};
     return finishFrame(c);
   }
   function tintFrame(f, color, alpha) {
-    const c = mk(f.w, f.h), x = c.getContext('2d');
+    if (f.k > 1 && f.px) {
+      const d = new Uint8ClampedArray(f.px), q = hexRgba(color);
+      for (let o = 0; o < d.length; o += 4) if (d[o + 3]) for (let i = 0; i < 3; i++) d[o + i] = d[o + i] * (1 - alpha) + q[i] * alpha;
+      return fineFrame(d, f.w * f.k, f.h * f.k);
+    }
+    const c = mk(f.c.width, f.c.height), x = c.getContext('2d');
     x.drawImage(f.c, 0, 0);
-    x.globalCompositeOperation = 'source-atop'; x.globalAlpha = alpha; x.fillStyle = color; x.fillRect(0, 0, f.w, f.h);
-    return finishFrame(c);
+    x.globalCompositeOperation = 'source-atop'; x.globalAlpha = alpha; x.fillStyle = color; x.fillRect(0, 0, c.width, c.height);
+    return finishFrame(c, f.k);
   }
   function derive(dst, src, color, alpha) {
     if (SPR[dst] && SPR[dst].length) return;
     const s = SPR[src]; if (!s || !s.length) return;
     SPR[dst] = s.map((f) => tintFrame(f, color, alpha));
   }
+  // what flies, floats, lies or flows among the animals: made at one cell a game pixel, cut to the animals' grid (fine.js)
+  const FINE_ART = /^(bubble|steam_|stamp_bubble|giant_bubble|item_|pw_|water_|ice_block$|shower$|drain$|scald_drop$|shockwave$|crown$|fx_)/;
   function bakeSprites() {
     const pal = PG.PALETTE || {}, rgb = {};
     for (const k in pal) rgb[k] = hexRgba(pal[k]);
@@ -983,13 +1072,16 @@ window.PG = window.PG || {};
       const list = frames.length && typeof frames[0] === 'string' && frames.every((r) => typeof r === 'string') && frames.length > 4 ? [frames] : frames;
       const baked = [];
       for (const f of list) { try { const b = bakeFrame(f, rgb); if (b) baked.push(b); } catch (e) { /* skip bad frame */ } }
-      if (!TWIN_RE.test(name)) for (const b of baked) delete b.px;   // (only the animals' frames can be twins)
+      if (baked.length && FINE_ART.test(name)) { SPR[name] = baked.map((b) => fineFrame(PG.FINE.cells(b.px, b.w, b.h), b.w * RES, b.h * RES)); continue; }
+      if (!/^it_|^bubble$/.test(name)) for (const b of baked) delete b.px;   // (the soap film over a caught animal: aniBubble; a worn item's own pixels are smoothed and turned: itemCells)
       if (baked.length) SPR[name] = baked;
     }
     for (const name in OPT_SPR) {
       const sz = sizeOf(name), ok = (SPR[name] || []).filter((f) => f.w === sz[0] && f.h === sz[1]);
       if (ok.length) SPR[name] = ok; else delete SPR[name];
     }
+    bakeAnimals();
+    bakeMonsters();
     for (const name in REQUIRED) {
       if (/_soaked$/.test(name)) continue; // derived below from the walk frames when the art is missing
       if (!SPR[name] || !SPR[name].length) {
@@ -1019,8 +1111,28 @@ window.PG = window.PG || {};
   // recolour and, from shop.md S2, the worn items), so body and hat get one band
   const RING_INK = [[-2, 0], [2, 0], [0, -2], [0, 2], [-1, -1], [1, -1], [-1, 1], [1, 1], [-1, 0], [1, 0], [0, -1], [0, 1]];
   const RING_SLOT = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
+  // (an animal's frame, density RES: the same band 1 px = RES cells wide, the ink 2 cells, both with round corners - grown
+  // a cell at a time, by turns to 4 and to 8 neighbours; still a (w + 4) x (h + 4) game-pixel canvas)
+  function ringFine(f, flip, color) {
+    const k = f.k, w = f.w * k, hh = f.h * k, W = w + 4 * k, H = hh + 4 * k, N = W * H, C = lookOf(f, 'grown', () => {
+      // (per cell: 1 the body, 2 the band, 3 the ink - traced once per frame, for both sides and every colour)
+      const g = new Uint8Array(N), d = f.px; let edge = [];
+      for (let y = 0; y < hh; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3]) { const i = (y + 2 * k) * W + x + 2 * k; g[i] = 1; edge.push(i); }
+      for (let n = 0; n < k + 2; n++) {
+        const next = [], near = n & 1 ? [-1, 1, -W, W, -W - 1, -W + 1, W - 1, W + 1] : [-1, 1, -W, W];
+        for (const i of edge) for (const q of near) if (!g[i + q]) { g[i + q] = n < k ? 2 : 3; next.push(i + q); }
+        edge = n & 1 ? next : next.concat(edge);   // (a corner left open by 4 neighbours is filled by the next 8)
+      }
+      return g;
+    });
+    const c = mk(W, H), x = c.getContext('2d'), id = x.createImageData(W, H), o = new Uint32Array(id.data.buffer);
+    const u = (s) => { const q = hexRgba(s); return (255 << 24 | q[2] << 16 | q[1] << 8 | q[0]) >>> 0; }, a = u(color), b = u(SLOT_INK);
+    for (let y = 0, i = 0; y < H; y++) for (let X = 0; X < W; X++, i++) { const v = C[flip ? y * W + W - 1 - X : i]; if (v) o[i] = v === 3 ? b : a; }
+    x.putImageData(id, 0, 0); return c;
+  }
   function ringOf(f, flip, color) {
     return lookOf(f, 'r' + (flip ? 1 : 0) + color, () => {
+      if (f.k > 1 && f.px) return ringFine(f, flip, color);
       const sil = (col) => { const s = mk(f.w, f.h), sx = s.getContext('2d'); sx.drawImage(flip ? f.whm : f.wh, 0, 0); sx.globalCompositeOperation = 'source-in'; sx.fillStyle = col; sx.fillRect(0, 0, f.w, f.h); return s; };
       const ink = sil(SLOT_INK), band = sil(color);
       const c = mk(f.w + 4, f.h + 4), x = c.getContext('2d');
@@ -1030,24 +1142,24 @@ window.PG = window.PG || {};
     });
   }
   // ---- twin colour (distinction §2.5): a later copy of an animal (a lower seat already has it) gets its body keys -
-  // PG.TWIN_KEYS[animal] {key: ramp role}, from sprites.js - swapped for its own slot's ramp, by exact pixel match on
-  // the baked frame (no two palette keys share a value: check-sprites asserts it). Eyes, beaks, cheeks, ink and props
+  // PG.ANIMALS[animal].twin {palette letter: ramp role}, from animals.js - swapped for its own slot's ramp, by exact pixel
+  // match on the baked frame (no two colours of an animal share a value: check-sprites asserts it). Eyes, beaks, cheeks, ink and props
   // keep their colours. Runs on the bare body frame, BEFORE shop.md's worn items are composited onto it
   const TWIN_RE = /^(?:life_|portrait_)?(duck|capy|otter|penguin|cat|frog)(?:_|$)/;
   const twinMaps = new Map();
   // the swap table of an animal for a slot: Map(0xRRGGBB -> [r, g, b]); null = nothing to swap (no keys for it)
   function twinMap(c, slot) {
     const id = c + slot; if (twinMaps.has(id)) return twinMaps.get(id);
-    const keys = (PG.TWIN_KEYS && typeof PG.TWIN_KEYS === 'object' && Object.prototype.hasOwnProperty.call(PG.TWIN_KEYS, c)) ? PG.TWIN_KEYS[c] : null;
-    const ramp = SLOT_RAMP[slot], pal = PG.PALETTE || {};
+    const an = aniOf(c), keys = an ? an.twin : null, list = an ? an.pal.split(' ') : [], ramp = SLOT_RAMP[slot];
     let m = null;
     if (keys && ramp && slot > 0) {
       m = new Map();
       for (const k in keys) {
-        const from = pal[k], to = ramp[keys[k] | 0];
+        const from = list[ANI.LETTERS.indexOf(k)], to = ramp[keys[k] | 0];
         if (typeof from !== 'string' || !to) continue;
-        const a = hexRgba(from), b = hexRgba(to);
+        const a = hexRgba('#' + from), b = hexRgba(to);
         m.set((a[0] << 16) | (a[1] << 8) | a[2], [b[0], b[1], b[2]]);
+        m.set((pale(a[0]) << 16) | (pale(a[1]) << 8) | pale(a[2]), [pale(b[0]), pale(b[1]), pale(b[2])]);   // (its ghost's)
       }
       if (!m.size) m = null;
     }
@@ -1060,20 +1172,25 @@ window.PG = window.PG || {};
   // frame without art (a stand-in) still reads a scratch canvas - never the new frame: a canvas read back is kept in a
   // slower CPU mode by the browser, and the twin frames are drawn every frame
   function recolourFrame(f, map) {
-    let id, d;
-    if (f.px && f.px.length === f.w * f.h * 4) { id = new ImageData(new Uint8ClampedArray(f.px), f.w, f.h); d = id.data; }
+    const W = f.w * f.k, H = f.h * f.k; let id, d;
+    if (f.k > 1 && f.px) {
+      d = new Uint8ClampedArray(f.px);
+      for (let o = 0; o < d.length; o += 4) { const to = d[o + 3] ? map.get((d[o] << 16) | (d[o + 1] << 8) | d[o + 2]) : null; if (to) { d[o] = to[0]; d[o + 1] = to[1]; d[o + 2] = to[2]; } }
+      return fineFrame(d, W, H);
+    }
+    if (f.px && f.px.length === W * H * 4) { id = new ImageData(new Uint8ClampedArray(f.px), W, H); d = id.data; }
     else {
-      const r = mk(f.w, f.h), rx = r.getContext('2d', { willReadFrequently: true });
+      const r = mk(W, H), rx = r.getContext('2d', { willReadFrequently: true });
       rx.drawImage(f.c, 0, 0);
-      id = rx.getImageData(0, 0, f.w, f.h); d = id.data;
+      id = rx.getImageData(0, 0, W, H); d = id.data;
     }
     for (let o = 0; o < d.length; o += 4) {
       if (!d[o + 3]) continue;
       const to = map.get((d[o] << 16) | (d[o + 1] << 8) | d[o + 2]);
       if (to) { d[o] = to[0]; d[o + 1] = to[1]; d[o + 2] = to[2]; }
     }
-    const c = mk(f.w, f.h); c.getContext('2d').putImageData(id, 0, 0);
-    return finishFrame(c);
+    const c = mk(W, H); c.getContext('2d').putImageData(id, 0, 0);
+    return finishFrame(c, f.k);
   }
   // frame f of sprite `name` (a body pose, life_<animal> or portrait_<animal>) as the twin of seat `slot` (cached per
   // frame object); f itself for slot 0 / an animal without twin keys / any other sprite
@@ -1096,36 +1213,31 @@ window.PG = window.PG || {};
   }
   // ---- v4 shop: worn items in play (design/shop.md 6.1-6.8). A worn set lk is 5 digits (머리 얼굴 목 등 효과, '0' =
   // nothing); the first four are art composited onto the body, the fifth is particles (lookFx). Per body frame and set,
-  // one 24x24 composite with the body at (4, 8) - drawEnt centres and bottom-aligns it, so the body lands exactly where
-  // the bare 16x16 frame did and flip, squash, bob, the penguin's dy, the white flash, tints and the slot ring all work
-  // on it unchanged. Order (the joint contract with distinction §2.12): the twin recolour of the body first (drawEnt),
-  // then a 등 item behind (B, or a tube's back half at W), the body, the hat's hide box cleared (the capy's yuzu, the
-  // cat's ears), a tube's front half, 목 at N, 얼굴 at E (front faces: the 2-lens frame), 머리 at H - items are never
-  // recoloured, and the ring traces the result. Anchors are data in sprites.js (PG.ANCHORS); a frame without them (die,
-  // trapped, ghost, life, portraits, a stand-in, a turned fallback pose) draws bare - never a guessed position
-  const LOOK_W = 24, LOOK_H = 24, LOOK_X = 4, LOOK_Y = 8;
+  // one LOOK_W x LOOK_H composite of the body's density with the body bottom-centred in it - drawEnt centres and
+  // bottom-aligns it, so the body lands exactly where the bare frame did and flip, squash, bob, the white flash, tints and
+  // the slot ring all work on it unchanged. Order (the joint contract with distinction §2.12): the twin recolour of the
+  // body first (drawEnt), then a 등 item behind (B, or a tube's back half at W), the body, the hat's hide box cleared (the
+  // capy's mandarin, the duck's curl), a tube's front half, 목 at N, 얼굴 at E (front faces: the 2-lens frame), 머리 at H -
+  // items are never recoloured, and the ring traces the result. Anchors are data in animals.js (at / hide / rot, made with
+  // the art); a frame without them (die, trapped, ghost, life, portraits, a stand-in) draws bare - never a guessed position
+  const LOOK_W = 32, LOOK_H = 30, ITEM_K = 4;   // (game px; an item's art pixel is ITEM_K cells on an animal, its steps rounded)
   const LOOK = { bare: false };   // (PG.debug.shop.bare: everyone drawn without items on this screen - comparison shots)
   const lookOn = (lk) => !LOOK.bare && typeof lk === 'string' && lk.length === 5 && lk !== LOOK0;
   const ownKey = (o, k) => !!o && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k);
   const ANIM_RE = /^(duck|capy|otter|penguin|cat|frog)_/;
-  // the anchors of sprite `name` frame fi: {face 'p' | 'f', H, E, N, B, W ([x, y] in the frame's pixels, or null), hide
-  // ([x0, y0, x1, y1] or null)} or null. PG.ANCHORS[animal].off[name][j] is [dx, dy] added to the base points (and the
-  // hide box), or a full 10-number array (-1, -1 = no such point) that may carry its own hide box (else the base one,
-  // unmoved) - exactly tools/anchors.js. j is the frame frameOf draws; cached per (name, j)
+  // the anchors of sprite `name` frame fi: {face 'p' | 'f', H, E, N, B, W ([x, y] in the frame's cells), hide ([x0, y0,
+  // x1, y1] or null: moved as far as the head), rot (degrees)} or null. j is the frame frameOf draws; cached per (name, j)
   const anchCache = new Map();
   function anchorsOf(name, fi) {
     const fr = typeof name === 'string' ? SPR[name] : null, m = fr && fr.length ? ANIM_RE.exec(name) : null; if (!m) return null;
     const j = (((fi | 0) % fr.length) + fr.length) % fr.length, key = name + '|' + j;
     if (anchCache.has(key)) return anchCache.get(key);
-    const D = ownKey(PG.ANCHORS, m[1]) ? PG.ANCHORS[m[1]] : null, list = D && ownKey(D.off, name) && Array.isArray(D.off[name]) ? D.off[name] : null, o = list ? list[j] : null;
-    const ints = (a, n) => Array.isArray(a) && a.length >= n && a.slice(0, n).every((v) => Number.isInteger(v));
+    const a = aniOf(m[1]), pose = name.slice(m[0].length), at = a && a.at && ownKey(a.at, pose) ? a.at[pose][j] : null;
     let A = null;
-    if (!fr[j].fb && ints(D && D.base, 10) && ((ints(o, 2) && o.length === 2) || ints(o, 10))) {
-      let pts, hide = ints(D.hide, 4) ? D.hide.slice(0, 4) : null;
-      if (o.length === 2) { pts = D.base.slice(0, 10).map((v, i) => v + o[i & 1]); if (hide) hide = [hide[0] + o[0], hide[1] + o[1], hide[2] + o[0], hide[3] + o[1]]; }
-      else { pts = o.slice(0, 10); if (ints(o, 14)) hide = o.slice(10, 14); }
-      const pt = (i) => (pts[i] === -1 && pts[i + 1] === -1 ? null : [pts[i], pts[i + 1]]);
-      A = { face: D.face === 'f' ? 'f' : 'p', H: pt(0), E: pt(2), N: pt(4), B: pt(6), W: pt(8), hide };
+    if (at && at.length === 10 && fr[j].k === RES) {
+      const pt = (i) => [at[i], at[i + 1]], h0 = a.at.idle[0], dx = at[0] - h0[0], dy = at[1] - h0[1];
+      A = { face: a.face === 'p' ? 'p' : 'f', H: pt(0), E: pt(2), N: pt(4), B: pt(6), W: pt(8), rot: (a.rot && a.rot[pose]) | 0,
+        hide: a.hide ? [a.hide[0] + dx, a.hide[1] + dy, a.hide[2] + dx, a.hide[3] + dy] : null };
     }
     anchCache.set(key, A);
     return A;
@@ -1138,18 +1250,55 @@ window.PG = window.PG || {};
     const p = Array.isArray(pv[0]) ? pv[Math.min(part | 0, pv.length - 1)] : pv;
     if (!Array.isArray(p) || !Number.isInteger(p[0]) || !Number.isInteger(p[1])) return null;
     const f = fr[Math.min(part | 0, fr.length - 1)];
-    return { c: f.c, m: f.m, w: f.w, h: f.h, px: p[0], py: p[1] };
+    return { c: f.c, m: f.m, w: f.w, h: f.h, px: p[0], py: p[1], d: f.px };
+  }
+  // the same item as it lies on an animal: ITEM_K cells per art pixel with rounded steps (Scale2x twice), turned by deg
+  // round its pivot - {d (one number per cell), w, h, px, py (the cell point that lands on the anchor)}; cached
+  const itemCache = new Map();
+  function itemCells(id, part, deg) {
+    const it = itemFrame(id, part); if (!it) return null;
+    const key = id + (part | 0) + '|' + (deg | 0); let v = itemCache.get(key); if (v !== undefined) return v;
+    v = null;
+    if (it.d) {
+      let s = new Uint32Array(it.d.buffer.slice(it.d.byteOffset, it.d.byteOffset + it.d.byteLength)), w = it.w, hh = it.h;
+      for (let n = 1; n < ITEM_K; n *= 2) {
+        const o = new Uint32Array(w * hh * 4), g = (x, y) => (x < 0 || y < 0 || x >= w || y >= hh ? 0 : s[y * w + x]);
+        for (let y = 0; y < hh; y++) for (let x = 0; x < w; x++) {
+          const P = g(x, y), U = g(x, y - 1), R = g(x + 1, y), L = g(x - 1, y), D = g(x, y + 1), q = (y * 2) * w * 2 + x * 2;
+          o[q] = L === U && L !== D && U !== R ? U : P; o[q + 1] = U === R && U !== L && R !== D ? R : P;
+          o[q + w * 2] = D === L && D !== R && L !== U ? L : P; o[q + w * 2 + 1] = R === D && R !== U && D !== L ? D : P;
+        }
+        s = o; w *= 2; hh *= 2;
+      }
+      let px = Math.round((it.px + 0.5) * ITEM_K), py = Math.round((it.py + 0.5) * ITEM_K);
+      if (deg) {
+        // (turned: 16 samples a cell, the most common colour - no half-transparent edges)
+        const R = Math.ceil(Math.hypot(w, hh)), S = R * 2, o = new Uint32Array(S * S), a = deg * Math.PI / 180, co = Math.cos(a), si = Math.sin(a);
+        for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+          const m = new Map(); let best = 0, bn = 0;
+          for (let k = 0; k < 16; k++) {
+            const X = x + ((k & 3) + 0.5) / 4 - R, Y = y + ((k >> 2) + 0.5) / 4 - R, u = Math.floor(co * X + si * Y + px), q = Math.floor(-si * X + co * Y + py);
+            const c = u >= 0 && q >= 0 && u < w && q < hh ? s[q * w + u] : 0, n = (m.get(c) || 0) + 1; m.set(c, n); if (n > bn) { bn = n; best = c; }
+          }
+          o[y * S + x] = best;
+        }
+        s = o; w = S; hh = S; px = R; py = R;
+      }
+      v = { d: s, w, h: hh, px, py };
+    }
+    itemCache.set(key, v); return v;
   }
   // the worn item of slot i (0 머리 .. 3 등) in a worn set, '' for none
   const lookId = (lk, i) => { const id = lk[i] && lk[i] !== '0' ? LOOK_SLOTS[i] + lk[i] : ''; return isItemId(id) ? id : ''; };
-  // the first opaque row of a frame (read from a scratch copy: a canvas that is drawn every frame is never read back),
+  // the first opaque canvas row of a frame (read from a scratch copy: a canvas that is drawn every frame is never read back),
   // cached; 99 for an empty frame
   const topCache = new WeakMap();
   function opaqueTop(f) {
     let v = topCache.get(f); if (v !== undefined) return v;
-    const s = mk(f.w, f.h), sx = s.getContext('2d', { willReadFrequently: true }); sx.drawImage(f.c, 0, 0);
-    const d = sx.getImageData(0, 0, f.w, f.h).data; v = 99;
-    for (let o = 3; o < d.length; o += 4) if (d[o]) { v = ((o >> 2) / f.w) | 0; break; }
+    if (f.k > 1 && f.px) { v = 99; for (let o = 3; o < f.px.length; o += 4) if (f.px[o]) { v = ((o >> 2) / (f.w * f.k)) | 0; break; } topCache.set(f, v); return v; }
+    const w = f.c.width, hh = f.c.height, s = mk(w, hh), sx = s.getContext('2d', { willReadFrequently: true }); sx.drawImage(f.c, 0, 0);
+    const d = sx.getImageData(0, 0, w, hh).data; v = 99;
+    for (let o = 3; o < d.length; o += 4) if (d[o]) { v = ((o >> 2) / w) | 0; break; }
     topCache.set(f, v); return v;
   }
   // body frame f (sprite `name`, frame fi; twin-recoloured already) wearing lk: the composite (cached per frame object
@@ -1166,63 +1315,61 @@ window.PG = window.PG || {};
       const k = lk.slice(0, 4), A = k === '0000' ? null : anchorsOf(name, fi);
       if (m.size >= 24) m.clear();
       if (!A) { m.set(lk, f); return f; }
-      const c = mk(LOOK_W, LOOK_H), x = c.getContext('2d'); x.imageSmoothingEnabled = false;
-      const put = (id, part, P) => { const it = P ? itemFrame(id, part) : null; if (it) x.drawImage(it.c, LOOK_X + P[0] - it.px, LOOK_Y + P[1] - it.py); };
+      const W = LOOK_W * f.k, H = LOOK_H * f.k, bw = f.w * f.k, bh = f.h * f.k, LX = (W - bw) >> 1, LY = H - bh, d = new Uint32Array(W * H);
+      // (s, w x hh numbers, laid at X, Y: a see-through one is mixed, as a canvas would)
+      const lay = (s, w, hh, X, Y) => {
+        for (let y = Math.max(0, -Y); y < hh && y + Y < H; y++) for (let x = Math.max(0, -X); x < w && x + X < W; x++) {
+          const v = s[y * w + x], a = v >>> 24, i = (y + Y) * W + x + X; if (!a) continue;
+          const u = d[i]; if (a === 255 || !(u >>> 24)) { d[i] = v; continue; }
+          const mix = (n) => Math.round((((v >>> n) & 255) * a + ((u >>> n) & 255) * (255 - a)) / 255); d[i] = (255 << 24 | mix(16) << 16 | mix(8) << 8 | mix(0)) >>> 0;
+        }
+      };
+      const put = (id, part, P) => { const it = P ? itemCells(id, part, A.rot) : null; if (it) lay(it.d, it.w, it.h, LX + P[0] - it.px, LY + P[1] - it.py); };
       const hat = lookId(k, 0), face = lookId(k, 1), neck = lookId(k, 2), back = lookId(k, 3), tube = !!back && ITEM[back].at === 'W';
       if (back) put(back, 0, tube ? A.W : A.B);                                 // behind: capes / wings / shells, a tube's back half
-      x.drawImage(f.c, LOOK_X, LOOK_Y);
-      if (hat && A.hide && A.H && itemFrame(hat, 0)) x.clearRect(LOOK_X + A.hide[0], LOOK_Y + A.hide[1], A.hide[2] - A.hide[0] + 1, A.hide[3] - A.hide[1] + 1);
+      const body = new Uint32Array(f.px.buffer, f.px.byteOffset, bw * bh), hide = hat && A.hide && itemFrame(hat, 0) ? A.hide : null;
+      lay(body, bw, bh, LX, LY);
+      if (hide) for (let y = hide[1]; y <= hide[3]; y++) for (let x = hide[0]; x <= hide[2]; x++) d[(LY + y) * W + LX + x] = 0;
       if (tube) put(back, 1, A.W);                                               // a tube's front half
       if (neck) put(neck, 0, A.N);
       if (face) put(face, A.face === 'f' ? 1 : 0, A.E);
       if (hat) put(hat, 0, A.H);
-      v = finishFrame(c); m.set(lk, v);
+      v = fineFrame(new Uint8ClampedArray(d.buffer), W, H); m.set(lk, v);
     }
     return v;
   }
-  // (6.6) how far marks above the head lift for a worn set: the px its composite reaches above the frame top in the
-  // animal's idle frame 0, minus 1, floored at 0 (per animal and set, so a tag never jitters with the poses)
-  // (lookReach: the px themselves, <= 0 when nothing rises above the frame; -99 bare)
+  // (6.6) how far marks above the head lift: the px the animal (in its worn set) reaches above its 16 px body box in its
+  // idle frame 0, minus 1, floored at 0 (per animal and set, so a tag never jitters with the poses)
+  // (lookReach: the px themselves; -99 for no animal)
   const liftCache = new Map();   // (animal -> worn set -> px: headTop asks every frame, so no string is built)
   function lookReach(c, lk) {
-    if (!lookOn(lk)) return -99;
+    if (!lookOn(lk)) lk = LOOK0;
     let m = liftCache.get(c); if (!m) { if (!isChar(c)) return -99; m = new Map(); liftCache.set(c, m); }
     let v = m.get(lk);
     if (v === undefined) {
       const name = c + '_idle', f = frameOf(name, 0), L = lookFrame(f, name, 0, lk);
-      v = L && L !== f ? LOOK_Y - opaqueTop(L) : -99;
+      v = L ? Math.ceil(L.h - 16 - opaqueTop(L) / L.k) : -99;
       m.set(lk, v);
     }
     return v;
   }
   const lookLift = (c, lk) => Math.max(0, lookReach(c, lk) - 1);
-  // (6.8) the 32x32 portrait of animal c wearing lk's 머리 / 얼굴 / 목 at 2x on the bust's own anchors (port: [Hx, Hy, Ex,
-  // Ey, Nx, Ny]; an item's pivot pixel becomes a 2x2 block whose top-left is the anchor), the bust twin-recoloured first
-  // (tw: the seat, distinction §2.10). A hat clears porthide (the capy's yuzu, the cat's ears); an item rising above row 0
-  // drops the bust dy = min(8, that) px (its bottom rows cropped). Cached per (bust, the three digits)
+  // (6.8) the bust of animal c wearing lk's 머리 / 얼굴 / 목 (its 등 item and effect stay out, as in every small picture):
+  // the idle composite standing in the BUST square; a hat too tall for it pushes the animal down (its feet cropped).
+  // tw: the seat whose twin colour the body takes (distinction §2.10). Cached per (body, the three digits)
   function lookPortrait(c, lk, tw) {
-    const name = 'portrait_' + c, f0 = frameOf(name, 0); if (!f0) return null;
-    const bust = tw > 0 ? twinFrame(f0, name, tw) : f0;
-    if (!lookOn(lk) || lk.slice(0, 3) === '000') return bust;
-    const D = ownKey(PG.ANCHORS, c) ? PG.ANCHORS[c] : null, P = D && Array.isArray(D.port) && D.port.length >= 6 && D.port.slice(0, 6).every((v) => Number.isInteger(v)) ? D.port : null;
-    if (!P || bust.w !== 32 || bust.h !== 32) return bust;
+    const pn = 'portrait_' + c, f0 = frameOf(pn, 0); if (!f0) return null;
+    const bust = tw > 0 ? twinFrame(f0, pn, tw) : f0;
+    if (!lookOn(lk) || lk.slice(0, 3) === '000' || f0.k !== RES) return bust;
     const k = 'P' + lk.slice(0, 3);
     let m = lookComps.get(bust); if (!m) { m = new Map(); lookComps.set(bust, m); }
     let v = m.get(k);
     if (!v) {
       if (m.size >= 24) m.clear();
-      const parts = [];                                                          // [item frame, anchor] in drawing order: 목, 얼굴, 머리
-      const add = (id, part, i) => { const it = id ? itemFrame(id, part) : null; if (it) parts.push([it, [P[i * 2], P[i * 2 + 1]]]); };
-      const hat = lookId(lk, 0);
-      add(lookId(lk, 2), 0, 2); add(lookId(lk, 1), D.face === 'f' ? 1 : 0, 1); add(hat, 0, 0);
-      let need = 0;
-      for (const [it, Q] of parts) { const t = opaqueTop(it); if (t < 99) need = Math.max(need, -(Q[1] - 2 * it.py + 2 * t)); }
-      const dy = Math.min(8, need), cv = mk(32, 32), x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
-      x.drawImage(bust.c, 0, dy);
-      const ph = D.porthide;
-      if (hat && itemFrame(hat, 0) && Array.isArray(ph) && ph.length >= 4 && ph.slice(0, 4).every((q) => Number.isInteger(q))) x.clearRect(ph[0], ph[1] + dy, ph[2] - ph[0] + 1, ph[3] - ph[1] + 1);
-      for (const [it, Q] of parts) x.drawImage(it.c, 0, 0, it.w, it.h, Q[0] - 2 * it.px, Q[1] + dy - 2 * it.py, it.w * 2, it.h * 2);
-      v = finishFrame(cv); m.set(k, v);
+      const nm = c + '_idle', b0 = frameOf(nm, 0), b = tw > 0 ? twinFrame(b0, nm, tw) : b0, L = lookFrame(b, nm, 0, lk.slice(0, 3) + '00'), n = ANI.BUST;
+      const w = L.w * RES, hh = L.h * RES, foot = Math.max(n - 3, hh - opaqueTop(L) + 1), s = new Uint32Array(L.px.buffer, L.px.byteOffset, w * hh), d = new Uint32Array(n * n), X = (n - w) >> 1, Y = foot - hh;
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const sx = x - X, sy = y - Y; if (sx >= 0 && sy >= 0 && sx < w && sy < hh) d[y * n + x] = s[sy * w + sx]; }
+      v = fineFrame(new Uint8ClampedArray(d.buffer), n, n); m.set(k, v);
     }
     return v;
   }
@@ -1262,20 +1409,34 @@ window.PG = window.PG || {};
     fontCache[color] = c; return c;
   }
   function textW(str, sc) { return str.length * 6 * sc - sc; }
-  function drawGlyphs(c, str, x, y, sc) {
+  function drawGlyphs(g, c, str, x, y, sc) {
     for (let i = 0; i < str.length; i++) {
       let ch = str[i]; if (FONT_IDX[ch] === undefined) ch = ch.toUpperCase(); const gi = FONT_IDX[ch]; if (gi === undefined) continue;
-      ctx.drawImage(c, gi * 6, 0, 5, 7, x + i * 6 * sc, y, 5 * sc, 7 * sc);
+      g.drawImage(c, gi * 6, 0, 5, 7, x + i * 6 * sc, y, 5 * sc, 7 * sc);
     }
   }
+  function textRun(g, str, x, y, color, o, sc) {
+    if (o.outline) { const oc = fontAtlas(o.outline); for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) drawGlyphs(g, oc, str, x + dx, y + dy, sc); }
+    if (o.shadow) drawGlyphs(g, fontAtlas(o.shadow), str, x, y + sc, sc);
+    drawGlyphs(g, fontAtlas(color), str, x, y, sc);
+  }
+  // a line drawn a second time is kept as one picture at the screen's density (the scores, the clock: some 30 letters a
+  // frame become 8 plain copies); a line that changes every frame is never kept
+  const runs = new Map(), RUNS = 160;
   function text(str, x, y, color, o) {
     o = o || {}; str = String(str); const sc = o.scale || 1;
     const w = textW(str, sc);
     if (o.align === 'center') x -= Math.floor(w / 2); else if (o.align === 'right') x -= w;
     x = Math.round(x); y = Math.round(y);
-    if (o.outline) { const oc = fontAtlas(o.outline); for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) drawGlyphs(oc, str, x + dx, y + dy, sc); }
-    if (o.shadow) drawGlyphs(fontAtlas(o.shadow), str, x, y + sc, sc);
-    drawGlyphs(fontAtlas(color), str, x, y, sc);
+    if (str.length < 2 || sc !== Math.floor(sc)) { textRun(ctx, str, x, y, color, o, sc); return; }
+    const key = str + '|' + color + '|' + sc + '|' + (o.outline || '') + '|' + (o.shadow || ''), W1 = w + 2, H1 = 8 * sc + 2;
+    let c = runs.get(key);
+    if (c === undefined) { if (runs.size >= RUNS) runs.delete(runs.keys().next().value); runs.set(key, null); textRun(ctx, str, x, y, color, o, sc); return; }
+    if (c === null) {
+      c = mk(W1 * RES, H1 * RES); const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.setTransform(RES, 0, 0, RES, 0, 0);
+      textRun(g, str, 1, 1, color, o, sc); runs.delete(key); runs.set(key, c);
+    }
+    ctx.drawImage(c, x - 1, y - 1, W1, H1);
   }
 
   // ------------------------------------------------------------------ levels & themes
@@ -1883,7 +2044,7 @@ window.PG = window.PG || {};
     G.round = clamp(i | 0, 0, LEVELS.length - 1);
     LV = LEVELS[G.round]; MAP = LV.map; G.rid++;
     buildWater(MAP);
-    roundCanvas = buildRoundCanvas(LV);
+    roundCanvas = buildRoundCanvas(LV); warmRound(LEVELS[G.round + 1]);
     G.gather = { x: LV.gather.col * TS + 4, y: PF_TOP + LV.gather.row * TS + 4 };
     G.enemies = LV.enemies.slice(0, 12).map((d, k) => makeEnemy(d, k));
     G.bubbles = []; G.items = []; G.bolts = []; G.parts = []; G.kfx = []; G.pops = []; G.drops = []; G.ice = []; G.pickup = null;
@@ -4588,7 +4749,7 @@ window.PG = window.PG || {};
     const P = G.party; if (!P) return;
     P.i++; P.res = null; P.b = ''; P.bt = 0; P.bk = 0;
     if (P.i >= P.n) { partyFinal(false); return; }
-    miniLoad(P.plan[P.i]);
+    miniLoad(P.plan[P.i]); { const nx = MINI[P.plan[P.i + 1]]; if (nx && nx.ar[0] === 'p') warmRound(PARTY_ARENAS[nx.ar[1] | 0]); }
     partyCardStart();
     setMusic('party'); Snd.sfx('door');
     // (an open online menu stays open; the first card of an online party is shown by netAgain, once G.online is set)
@@ -5228,7 +5389,7 @@ window.PG = window.PG || {};
     const o = (M.outs || []).find((q) => q[0] === p.slot);
     if (!o) { const f = frameOf('coin', 0); if (f) ctx.drawImage(f.c, x + 17, 8, 8, 8); text(String((M.got && M.got[p.slot]) | 0), x + 27, 9, '#ffc9dc'); return; }
     const place = G.role === 'guest' && G.online ? o[1] : (miniPlaces().get(p.slot) | 0);
-    const f = frameOf('water_cold_top', 0); if (f) ctx.drawImage(f.c, x + 17, 8);
+    const f = frameOf('water_cold_top', 0); if (f) ctx.drawImage(f.c, x + 17, 8, f.w, f.h);
     text(String(place), x + 27, 9, '#8fdcff');
   }
   // a held save: the capy shield's ring in the soap's pink round the animal (every page, from M.sh); a raft: its body's
@@ -5308,10 +5469,10 @@ window.PG = window.PG || {};
     const f = M.gold ? tintOf(f0, '#ffd447', 0.6) : f0, glint = !reducedMotion() && ((G.frame >> (M.gold ? 2 : 3)) & 3) === 0, c = glint ? tintOf(f, '#ffffff', 0.5) : f;
     wrapDraw(cr.y, (y) => ctx.drawImage(c.c, Math.round(cr.x), Math.round(y), 16, 16));
   }
-  function crownOn(p) { const f0 = frameOf(SPR_CROWN, 0), f = f0 && G.mini && G.mini.gold ? tintOf(f0, '#ffd447', 0.6) : f0; if (f) ctx.drawImage(f.c, Math.round(p.x + 4), Math.round(headTop(p) - 9)); }
+  function crownOn(p) { const f0 = frameOf(SPR_CROWN, 0), f = f0 && G.mini && G.mini.gold ? tintOf(f0, '#ffd447', 0.6) : f0; if (f) ctx.drawImage(f.c, Math.round(p.x + 4), Math.round(headTop(p) - 9), f.w, f.h); }
   function crownHud(M, p, x) {
     const f = frameOf(SPR_CROWN, 0), on = M.cr && M.cr.holder === p.slot;
-    if (f && !(on && ((G.frame >> 3) & 1))) ctx.drawImage((on ? (M.gold ? tintOf(f, '#ffd447', 0.6) : f) : tintOf(f, M.gold ? '#ffd447' : '#8a9b98', M.gold ? 0.5 : 0.8)).c, x + 17, 8);
+    if (f && !(on && ((G.frame >> 3) & 1))) ctx.drawImage((on ? (M.gold ? tintOf(f, '#ffd447', 0.6) : f) : tintOf(f, M.gold ? '#ffd447' : '#8a9b98', M.gold ? 0.5 : 0.8)).c, x + 17, 8, f.w, f.h);
     text(String(Math.floor((M.held[p.slot] | 0) / 60)), x + 27, 9, on || M.gold ? '#ffd447' : '#9fb8b4');
   }
 
@@ -6071,7 +6232,7 @@ window.PG = window.PG || {};
     const walls = new Set(); for (const cx of xs) for (const x of [cx - 28, cx + 28]) if (x > WALL_L + 1 && x < WALL_R - 1) walls.add(x);
     for (const x of walls) { ctx.fillStyle = '#0b1a26'; ctx.fillRect(x - 2, PF_TOP + TS, 4, PF_BOT - PF_TOP - TS * 2); ctx.fillStyle = '#6ea4b4'; ctx.fillRect(x - 1, PF_TOP + TS, 2, PF_BOT - PF_TOP - TS * 2); ctx.fillStyle = '#b4dce0'; ctx.fillRect(x - 1, PF_TOP + TS, 1, PF_BOT - PF_TOP - TS * 2); }
     xs.forEach((cx, k) => {
-      if (sh) ctx.drawImage(sh.c, cx - 8, PF_TOP + TS);
+      if (sh) ctx.drawImage(sh.c, cx - 8, PF_TOP + TS, sh.w, sh.h);
       const d = (G.frame + k * 13) % 40;
       if (d < 20) { ctx.globalAlpha = 1 - d / 20; ctx.fillStyle = '#8fdcff'; ctx.fillRect(cx - 1, PF_TOP + TS + 8 + d * 2, 1, 2); ctx.globalAlpha = 1; }
       ctx.fillStyle = '#c86a8e'; ctx.fillRect(cx - 7, PF_BOT - TS - 5, 14, 3); ctx.fillRect(cx - 6, PF_BOT - TS - 2, 2, 2); ctx.fillRect(cx + 4, PF_BOT - TS - 2, 2, 2);
@@ -7536,6 +7697,27 @@ window.PG = window.PG || {};
     M.seeded = true;
     return M;
   }
+  // the 평상's boards on the fine grid (painted once): a lit top edge, a light and a shade line on every board, a few grain
+  // lines and the ink round it - the wood of the sauna's platforms
+  let sumoDeckCv = null;
+  function sumoDeckArt(w, h) {
+    const q = RES, FWc = w * q, FHc = h * q; if (sumoDeckCv && sumoDeckCv.width === FWc && sumoDeckCv.height === FHc) return sumoDeckCv;
+    const c = mk(FWc, FHc), x = c.getContext('2d'), R = (col, X, Y, a, b) => { x.fillStyle = col; x.fillRect(X, Y, a, b); }, B = 8 * q, L = 24 * q;
+    for (let y = 0, k = 0; y < FHc; y += B, k++) {
+      R('#d3974f', 0, y, FWc, B);
+      for (let X = k % 2 ? -L / 2 : 0, n = 0; X < FWc; X += L, n++) {
+        const r = (n * 7 + k * 5) % 4; if (r === 1) R('#c98a45', X, y, L, B); else if (r === 3) R('#dba45c', X, y, L, B);
+        R('#efc27c', X, y, L, 2); R('#a9692f', X, y + B - 4, L, 2);
+        for (let g = 0; g < 4; g++) { const s = (n * 31 + k * 17 + g * 23) % 41; R(g & 1 ? '#b87a3a' : '#e4b068', X + 5 + s, y + 5 + g * 4, 9 + (s * 5) % 17, 1); }
+        if (r === 2) { R('#a9692f', X + 40, y + 9, 9, 5); R('#c98a45', X + 42, y + 10, 5, 3); }
+        R('#7a431f', X, y, 1, B); R('#efc27c', X + 1, y, 1, B - 4);
+      }
+      R('#7a431f', 0, y + B - 2, FWc, 2);
+    }
+    R('#fff0c4', 0, 0, FWc, 3); R('#f7d596', 0, 3, FWc, 2);
+    R('#2a1420', 0, 0, 1, FHc); R('#2a1420', FWc - 1, 0, 1, FHc);
+    return (sumoDeckCv = c);
+  }
   // the 평상 (behind the animals): its tiles as wooden boards (seams, a lit top edge), soap suds dots on its top that
   // shiver under a sliding body, steam wisps over the 탕; the 탕 water (in front): 물's layer at wl in each 탕
   function sumoDraw(M, front) {
@@ -7551,11 +7733,7 @@ window.PG = window.PG || {};
       return;
     }
     const w = d.x1 - d.x0, h = fl - d.top;
-    ctx.fillStyle = '#c98c4c'; ctx.fillRect(d.x0, d.top, w, h);
-    ctx.fillStyle = '#8a5428';
-    for (let y = d.top + 7; y < fl; y += 8) ctx.fillRect(d.x0, y, w, 1);
-    for (let y = d.top, k = 0; y < fl; y += 8, k++) for (let x = d.x0 + (k % 2 ? 12 : 24); x < d.x1; x += 24) ctx.fillRect(x, y, 1, 7);
-    ctx.fillStyle = '#e8b878'; ctx.fillRect(d.x0, d.top, w, 1);
+    ctx.drawImage(sumoDeckArt(w, h), d.x0, d.top, w, h);
     for (let x = d.x0 + 4, k = 0; x < d.x1 - 2; x += 9, k++) {
       const slide = G.players.some((p) => !p.raft && Math.abs(p.x + 8 - x) < 8 && Math.abs(p.vx) > 0.3 && Math.abs(p.y + 16 - d.top) < 2);
       const jx = slide && !reducedMotion() ? ((G.frame + k) & 1 ? 1 : -1) : 0;
@@ -7614,10 +7792,12 @@ window.PG = window.PG || {};
   // a frame drawn at s px (16 px frames halve cleanly to 8), mirrored when flip
   function demoSpr(dx, name, i, x, y, s, flip, alpha) {
     const f = frameOf(name, i); if (!f) return;
-    const w = s || f.w, hh = s ? Math.round(f.h * s / f.w) : f.h;
+    let w = s || f.w, hh = s ? Math.round(f.h * s / f.w) : f.h;
+    if (f.k > 1 && s) { const q = s / 16; w = f.w * q; hh = f.h * q; x = Math.round(x) - (w - s) / 2; y = Math.round(y) - (hh - s); }   // (an animal: its 16 px body box s wide)
     dx.globalAlpha = alpha === undefined ? 1 : alpha;
-    if (flip) { dx.save(); dx.translate(Math.round(x) + w, Math.round(y)); dx.scale(-1, 1); dx.drawImage(f.c, 0, 0, w, hh); dx.restore(); }
-    else dx.drawImage(f.c, Math.round(x), Math.round(y), w, hh);
+    const X = f.k > 1 ? x : Math.round(x), Y = f.k > 1 ? y : Math.round(y);
+    if (flip) { dx.save(); dx.translate(X + w, Y); dx.scale(-1, 1); dx.drawImage(f.c, 0, 0, w, hh); dx.restore(); }
+    else dx.drawImage(f.c, X, Y, w, hh);
     dx.globalAlpha = 1;
   }
   function demoTiles(dx, x, y, n, s) { const t = themeOf(LV || { theme: 1 }).tile; for (let k = 0; k < n; k++) demoSpr(dx, t, 0, x + k * (s || 8), y, s || 8); }
@@ -7683,8 +7863,9 @@ window.PG = window.PG || {};
     const P = G.party, cv = $('pg-party-demo');
     if (!P || !cv || cv.hidden || shownOverlay !== 'party' || G.mode !== 'card' || P.t < partyF('splash')) return;
     const id = P.plan[clamp(P.i, 0, P.plan.length - 1)], F = MINI_FN[id]; if (!F || !F.demo) return;
+    if (cv.width !== 96 * RES) { cv.width = 96 * RES; cv.height = 32 * RES; }
     const dx = cv._dx || (cv._dx = cv.getContext('2d')); if (!dx) return;
-    dx.setTransform(1, 0, 0, 1, 0, 0); dx.imageSmoothingEnabled = false; dx.globalAlpha = 1;
+    dx.setTransform(RES, 0, 0, RES, 0, 0); dx.imageSmoothingEnabled = false; dx.globalAlpha = 1;
     dx.fillStyle = '#0c2629'; dx.fillRect(0, 0, 96, 32);
     const me = myPlayer() || G.players.find((p) => p.slot === 0) || G.players[0], seats = G.players.slice().sort((x, y) => x.slot - y.slot);
     const nb = me ? seats[(seats.indexOf(me) + 1) % Math.max(1, seats.length)] : null;
@@ -7961,7 +8142,7 @@ window.PG = window.PG || {};
       drawRawTwin('life_' + p.char, p.twin ? p.slot : 0, x + 8, 0);
       text(String(p.score), x + 17, 1, p.color);
       ctx.globalAlpha = 1;
-      if (gh) { const f = frameOf('fx_ghost', 0); if (f) ctx.drawImage(f.c, x + 8, 8); }
+      if (gh) { const f = frameOf('fx_ghost', 0); if (f) ctx.drawImage(f.c, x + 8, 8, f.w, f.h); }
       if (G.mode !== 'card') miniHud(p, x);
       if (!miniFlag('noFire')) drawMagHud(p, x);   // (no magazine in a game nobody blows bubbles in)
     }
@@ -7981,15 +8162,15 @@ window.PG = window.PG || {};
   // moved, as the hub preview swaps ctx), blitted at ga; then the 김 wisp (fx_ghost) bobbing 2 px over its head
   let ghostCv = null;
   function drawGhosted(p, ga) {
-    const cv = ghostCv || (ghostCv = mk(48, 48)), x = cv.getContext('2d');
+    const cv = ghostCv || (ghostCv = mk(48 * RES, 48 * RES)), x = cv.getContext('2d');
     const ox = Math.round(p.x) - 16, oy = Math.round(p.y) - 28, c0 = ctx;
-    x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, 48, 48); x.imageSmoothingEnabled = false; x.globalAlpha = 1;
+    x.setTransform(RES, 0, 0, RES, 0, 0); x.clearRect(0, 0, 48, 48); x.imageSmoothingEnabled = false; x.globalAlpha = 1;
     x.translate(-ox, -oy);
     ctx = x;
     try { drawPlayer(p); } finally { ctx = c0; x.setTransform(1, 0, 0, 1, 0, 0); }
-    ctx.globalAlpha = ga; ctx.drawImage(cv, ox, oy); ctx.globalAlpha = 1;
+    ctx.globalAlpha = ga; ctx.drawImage(cv, ox, oy, 48, 48); ctx.globalAlpha = 1;
     const f = frameOf('fx_ghost', 0), bob = Math.round(Math.sin(G.frame * 0.1) * 2);
-    if (f) { ctx.globalAlpha = 0.9; ctx.drawImage(f.c, Math.round(p.x + 4), Math.round(headTop(p) - 10 + bob)); ctx.globalAlpha = 1; }
+    if (f) { ctx.globalAlpha = 0.9; ctx.drawImage(f.c, Math.round(p.x + 4), Math.round(headTop(p) - 10 + bob), f.w, f.h); ctx.globalAlpha = 1; }
   }
   // ---- the winner stage (beat w, 3.5): drawn on every page from synced data only (the places, this page's own clock of
   // the beat). The 1st-place animals dance on a small stage at feet y 132 (20 px apart), everybody else stands in a row
@@ -8206,7 +8387,7 @@ window.PG = window.PG || {};
     ic.width = 16; ic.height = 16; ic.className = 'pg-party-aw-ic'; ic.setAttribute('aria-hidden', 'true');
     const x = ic.getContext('2d'), f = frameOf(W.icon, 0);
     x.imageSmoothingEnabled = false;
-    if (f) { const w = Math.min(16, f.w), hh = Math.min(16, f.h); x.drawImage(f.c, 0, 0, w, hh, (16 - w) >> 1, (16 - hh) >> 1, w, hh); }
+    if (f) { const w = Math.min(16, f.w), hh = Math.min(16, f.h), q = f.k || 1; x.drawImage(f.c, 0, 0, w * q, hh * q, (16 - w) >> 1, (16 - hh) >> 1, w, hh); }
     el.append(ic, h('span', 'pg-party-aw-line', W.line));
     if (a[2].length > 1) el.appendChild(h('span', 'pg-party-aw-tie', PARTY_TX.awardTie));
     const who = h('span', 'pg-party-aw-who');
@@ -9940,8 +10121,8 @@ window.PG = window.PG || {};
       if (b.getAttribute('aria-checked') !== String(on)) b.setAttribute('aria-checked', on ? 'true' : 'false');
       b.tabIndex = on ? 0 : -1;
       if (b._lk !== blk) {
-        const cv = b.firstChild, x = cv.getContext('2d'), f = lookPortrait(c, blk, 0);
-        x.clearRect(0, 0, cv.width, cv.height); if (f) { x.imageSmoothingEnabled = false; x.drawImage(f.c, 0, 0, f.w, f.h, 0, 0, cv.width, cv.height); }
+        const cv = b.firstChild, f = lookPortrait(c, blk, 0);
+        paintArt(cv, f);
         b._lk = f ? blk : '';
         const dot = b.querySelector('.pg-ani-more'); if (dot) dot.hidden = !lookId(blk, 3) && !lookId(blk, 4);
       }
@@ -10000,7 +10181,7 @@ window.PG = window.PG || {};
     if (!p || p.char !== c || p.look !== lk) { p = HUB.pp = { x: e === '7' ? 12 : 8, y: HUB_Y, vx: 0, vy: 0, onGround: true, facing: 1, score: 0, look: lk, char: c, slot: 0, dead: false }; HUB.parts = []; HUB.kfx = HUB.kfx.filter((o) => o.k === 'cross'); }
     const walk = !calm && (e === '4' || e === '6' || e === '7');
     p.vx = walk ? 0.6 : 0;
-    if (!calm && (e === '2' || e === '3') && p.onGround && HUB.f % 120 === 60) { p.onGround = false; p.vy = -2.2; }
+    if (!calm && (e === '2' || e === '3') && p.onGround && HUB.f % 120 === 60) { p.onGround = false; p.vy = -Math.min(2.2, 0.1 + Math.sqrt(0.6 * Math.max(2, headTop(p) - 5))); }   // (a tall hat hops lower: it stays under the name pill)
     if (!p.onGround) { p.vy += 0.3; p.y += p.vy; if (p.y >= HUB_Y) { p.y = HUB_Y; p.vy = 0; p.onGround = true; } }
     if (!calm && e === '5' && HUB.f % 120 === 60) p.score += 500;
     // (lookFx on the stand-in, with the world's particle lists and frame count swapped for the preview's own - one
@@ -10020,6 +10201,11 @@ window.PG = window.PG || {};
     hubDraw(c + '_' + anim, fi, p, lk);
   }
   // the backdrop of a hub canvas: tub tiles with their grout, the floor's edge under the feet (row 31)
+  // (the 32x32 previews are RES dense too: their canvas is grown once, every drawing keeps 32x32 coordinates)
+  function hubCtx(cv) {
+    if (cv.width !== 32 * RES) { cv.width = 32 * RES; cv.height = 32 * RES; }
+    const x = cv.getContext('2d'); x.setTransform(RES, 0, 0, RES, 0, 0); x.imageSmoothingEnabled = false; return x;
+  }
   function hubBack(x) {
     x.globalAlpha = 1; x.fillStyle = '#123236'; x.fillRect(0, 0, 32, 32);
     x.fillStyle = '#0d2a2d'; for (let i = 0; i < 32; i += 8) { x.fillRect(i, 0, 1, 31); x.fillRect(0, i, 32, 1); }
@@ -10034,7 +10220,7 @@ window.PG = window.PG || {};
   }
   function hubDraw(name, fi, p, lk) {
     const cv = HUB.tab === 'shop' ? dom.shopViewCv : HUB.tab === 'draw' ? dom.gachaViewCv : dom.myViewCv; if (!cv) return;
-    const x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
+    const x = hubCtx(cv);
     hubBack(x);
     const c0 = ctx, gk = G.kfx, gf = G.frame;
     ctx = x; G.kfx = HUB.kfx; G.frame = HUB.f;
@@ -10641,7 +10827,7 @@ window.PG = window.PG || {};
     const key = A ? 'a' + (t >> 1) : 'm' + (art && !calm ? ((HUB.f / 30) | 0) & 1 : 0);
     if (HUB.drawn === key) return;
     HUB.drawn = key;
-    const x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
+    const x = hubCtx(cv);
     hubBack(x);
     const V = { crank: 0, cap: null, halves: false, rays: 0, rayOut: 0, jig: 0, rolled: 0, flash: 0 };
     const m = frameOf('gacha', 0); if (!m) return;
@@ -13335,19 +13521,31 @@ window.PG = window.PG || {};
   // ------------------------------------------------------------------ rendering
   let canvas = null, ctx = null;
   function gapCols(map, row) { const g = []; for (let c = 2; c < COLS - 2; c++) if (map[row][c] === '.') g.push(c); return g; }
-  function buildRoundCanvas(L) {
-    const c = mk(W, PF_H), x = c.getContext('2d'), map = L.map, im = x.createImageData(W, PF_H);
-    x.imageSmoothingEnabled = false;
-    // the place of this theme with the map's tiles on it (scenes.js)
-    new Uint32Array(im.data.buffer).set(PG.paintRound(clamp(L.theme | 0, 0, 4), map)); x.putImageData(im, 0, 0);
-    // pool interiors: a deeper shade behind the (translucent) water drawn over the actors each frame
-    for (let r = 1; r < ROWS - 1; r++) for (let c2 = 2; c2 < COLS - 2; c2++) {
-      const ch = map[r][c2]; if (!isLiquid(ch)) continue;
-      x.fillStyle = 'rgba(0,10,20,0.55)'; x.fillRect(c2 * TS, r * TS, TS, TS);
+  // the picture of a round, at the screen's own density and opaque: every frame copies it as it is (no enlarging, no
+  // blending). It is made a slice at a time: ahead, in idle moments, where the next round is known (all at once a slow phone
+  // stood still for up to 90 ms), the rest at the round's start. The last few are kept: a rematch or a retry makes none
+  const roundKept = new Map(), ROUND_KEEP = 3;
+  function roundJob(L) {
+    const map = L.map, th = clamp(L.theme | 0, 0, 4), key = th + map.join(''); let j = roundKept.get(key);
+    if (!j) {
+      const c = mk(W * RES, PF_H * RES), x = c.getContext('2d', { alpha: false }); let im = x.createImageData(c.width, c.height), y = -1; const work = PG.roundJob(th, map, new Uint32Array(im.data.buffer));
+      j = { c, done: false, go() {
+        if (j.done) return true;
+        if (y < 0) { if (work()) y = 0; return false; }
+        x.putImageData(im, 0, 0, 0, y, c.width, 48); y += 48; if (y < c.height) return false;
+        im = null; x.imageSmoothingEnabled = false; x.setTransform(RES, 0, 0, RES, 0, 0);
+        // pool interiors: a deeper shade behind the (translucent) water drawn over the actors each frame
+        for (let r = 1; r < ROWS - 1; r++) for (let q = 2; q < COLS - 2; q++) if (isLiquid(map[r][q])) { x.fillStyle = 'rgba(0,10,20,0.55)'; x.fillRect(q * TS, r * TS, TS, TS); }
+        wrapGaps(x, map);
+        return (j.done = true);
+      } };
     }
-    wrapGaps(x, map);
-    return c;
+    roundKept.delete(key); roundKept.set(key, j); while (roundKept.size > ROUND_KEEP) roundKept.delete(roundKept.keys().next().value);
+    return j;
   }
+  function buildRoundCanvas(L) { const j = roundJob(L); while (!j.go()); return j.c; }
+  // the round that comes next, made while this one is played (a moment after its start)
+  function warmRound(L) { if (L && L.map) setTimeout(() => { const j = roundJob(L); inIdle(j.go, null, 80); }, 1500); }
   // the wrap gaps: a drain grate (배수구) in the floor, a shower pipe mouth in the ceiling
   function wrapGaps(x, map) {
     const gf = gapCols(map, ROWS - 1), gc = gapCols(map, 0);
@@ -13365,7 +13563,7 @@ window.PG = window.PG || {};
       if (sf) {
         x.save(); x.beginPath(); x.rect(x0, 0, x1 - x0, TS); x.clip();
         const n = Math.ceil((x1 - x0) / sf.w), sx = Math.round((x0 + x1) / 2 - (n * sf.w) / 2);
-        for (let k = 0; k < n; k++) x.drawImage(sf.c, sx + k * sf.w, TS - sf.h);
+        for (let k = 0; k < n; k++) x.drawImage(sf.c, sx + k * sf.w, TS - sf.h, sf.w, sf.h);
         x.restore();
       }
       // metal flanges where the pipe meets the ceiling tiles
@@ -13373,13 +13571,22 @@ window.PG = window.PG || {};
       x.fillStyle = '#6a767c'; x.fillRect(x0 - 2, TS - 1, 2, 1); x.fillRect(x1, TS - 1, 2, 1);
     }
   }
-  // the scenes are painted once each (a few ms, more on a slow phone): one at a time in idle moments after the page is
-  // up, so a round start only copies a finished one
+  // the scenes are made once each, a slice at a time in idle moments after the page is up (all of one at a go would hold a
+  // slow phone for a good part of a second), so a round start only copies a finished one
   function warmScenes(t) {
     if (t > 4) return;
-    const go = () => { try { PG.sceneBuf(t); } catch (e) { /* painted at the round start instead */ } warmScenes(t + 1); };
-    if (PG.sceneReady(t)) { warmScenes(t + 1); return; }
-    setTimeout(() => { if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(go, { timeout: 2000 }); else go(); }, 300);
+    if (PG.sceneReady(t)) warmScenes(t + 1); else setTimeout(() => inIdle(() => PG.sceneWork(t), () => warmScenes(t + 1)), 300);
+  }
+  // step() again and again in idle moments until it says true; a step that fails ends it (that work is done where it is needed)
+  // (wait: the longest it stands back for a busy page, ms - a round's slices are about a millisecond, a scene's more)
+  function inIdle(step, then, wait) {
+    const idle = typeof window.requestIdleCallback === 'function';
+    const go = (dl) => {
+      let done = false; try { do done = step(); while (!done && dl && dl.timeRemaining() > 6); } catch (e) { done = true; }
+      if (!done) next(); else if (then) then();
+    };
+    const next = () => { if (idle) window.requestIdleCallback(go, { timeout: wait || 500 }); else setTimeout(go, 24); };
+    next();
   }
   // ---- the sliding bath doors (canvas-drawn, built once): wooden frame, frosted-glass grid, a small ♨ mark
   let doorArt = null;
@@ -13439,12 +13646,12 @@ window.PG = window.PG || {};
   }
   function drawRaw(name, i, x, y, flip) {
     const f = frameOf(name, i); if (!f) return;
-    ctx.drawImage(flip ? f.m : f.c, Math.round(x), Math.round(y));
+    ctx.drawImage(flip ? f.m : f.c, Math.round(x), Math.round(y), f.w, f.h);
   }
   // drawRaw as the twin of seat `slot` (the HUD's life_<animal> icons; slot 0 / no twin: drawRaw)
   function drawRawTwin(name, slot, x, y) {
     const f = twinFrame(frameOf(name, 0), name, slot); if (!f) return;
-    ctx.drawImage(f.c, Math.round(x), Math.round(y));
+    ctx.drawImage(f.c, Math.round(x), Math.round(y), f.w, f.h);
   }
   // o: alpha, scale, sq (squash), white (flash), outline (slot colour: the ink-ringed ring), twin (the seat whose twin
   // colour the body takes), look (a worn set: the 24x24 composite, shop.md 6.2 - never with scale), tint + tintA
@@ -13458,17 +13665,18 @@ window.PG = window.PG || {};
     if (o.tint) f = tintOf(f, o.tint, o.tintA || 0.35);
     const dx = Math.round(x + (16 - f.w) / 2), dy = Math.round(y + (16 - f.h));
     if (o.alpha !== undefined) ctx.globalAlpha = o.alpha;
-    // squash (o.sq) is pixel-clean: drawSq moves the head part, never resamples the frame
-    const d = !o.scale && o.sq ? sqRows(f.h, o.sq) : 0, s = Math.round(f.h * 0.6);
+    // squash (o.sq) is pixel-clean: drawSq moves the head part, never resamples the frame (an animal: everything above
+    // its lowest 6 px moves, so its face is never cut)
+    const d = !o.scale && o.sq ? sqRows(f.h, o.sq) : 0, s = f.k > 1 ? f.h - 6 : Math.round(f.h * 0.6);
     if (o.scale) {
-      const w = Math.round(f.w * o.scale), h = Math.round(f.h * o.scale), X = Math.round(x + 8 - w / 2), Y = Math.round(y + 8 - h / 2);
+      const w = Math.round(f.w * o.scale), h = Math.round(f.h * o.scale), X = Math.round(x + 8 - w / 2), Y = Math.round(y + 8 + 8 * o.scale - h);
       if (o.outline) { const kx = w / f.w, ky = h / f.h; ctx.drawImage(ringOf(f, flip, o.outline), X - 2 * kx, Y - 2 * ky, w + 4 * kx, h + 4 * ky); }
       ctx.drawImage(flip ? f.m : f.c, X, Y, w, h);
     } else {
-      if (o.outline) drawSq(ringOf(f, flip, o.outline), dx - 2, dy - 2, s + 2, d);
-      drawSq(flip ? f.m : f.c, dx, dy, s, d);
+      if (o.outline) drawSq(ringOf(f, flip, o.outline), dx - 2, dy - 2, s + 2, d, f.k);
+      drawSq(flip ? f.m : f.c, dx, dy, s, d, f.k);
     }
-    if (o.white) { ctx.globalAlpha = o.white; drawSq(flip ? f.whm : f.wh, dx, dy, s, d); }
+    if (o.white) { ctx.globalAlpha = o.white; drawSq(flip ? f.whm : f.wh, dx, dy, s, d, f.k); }
     ctx.globalAlpha = 1;
   }
   // a squash amount (+ squashed, - stretched) as whole art rows: half of it, at most 3. (Scaling a 16 px frame to
@@ -13476,12 +13684,13 @@ window.PG = window.PG || {};
   function sqRows(h, sq) { return Math.max(-3, Math.min(3, Math.round(h * sq * 0.5))); }
   // img with its rows from s on (the lower body, the feet) where they are and rows 0..s-1 (the head) d px lower
   // (squashed: they cover the top of the lower part) or -d px higher (stretched: row s fills the gap); no resampling
-  function drawSq(img, X, Y, s, d) {
-    if (!d) { ctx.drawImage(img, X, Y); return; }
-    const W = img.width, H = img.height;
-    ctx.drawImage(img, 0, s, W, H - s, X, Y + s, W, H - s);
-    if (d < 0) ctx.drawImage(img, 0, s, W, 1, X, Y + s + d, W, -d);
-    ctx.drawImage(img, 0, 0, W, s, X, Y + d, W, s);
+  // (k: the image's density - X, Y, s, d are game pixels)
+  function drawSq(img, X, Y, s, d, k) {
+    const W = img.width / k, H = img.height / k, S = s * k;
+    if (!d) { ctx.drawImage(img, X, Y, W, H); return; }
+    ctx.drawImage(img, 0, S, img.width, img.height - S, X, Y + s, W, H - s);
+    if (d < 0) ctx.drawImage(img, 0, S, img.width, 1, X, Y + s + d, W, -d);
+    ctx.drawImage(img, 0, 0, img.width, S, X, Y + d, W, s);
   }
   function wrapDraw(y, fn) { fn(y); if (y + 16 > PF_BOT) fn(y - PF_H); else if (y < PF_TOP) fn(y + PF_H); }
   // a frame centred on (x + 8, y + 8) at sx x sy of its size (the v4 kit bubbles: the capy's big one, the penguin's
@@ -13502,9 +13711,9 @@ window.PG = window.PG || {};
     if (o.twin !== undefined) f = twinFrame(f, name, o.twin);
     ctx.save(); ctx.translate(Math.round(x + 8), Math.round(y + 16 - f.h / 2)); ctx.rotate(q * Math.PI / 2);
     if (o.alpha !== undefined) ctx.globalAlpha = o.alpha;
-    if (o.outline) ctx.drawImage(ringOf(f, flip, o.outline), -f.w / 2 - 2, -f.h / 2 - 2);
-    ctx.drawImage(flip ? f.m : f.c, -f.w / 2, -f.h / 2);
-    if (o.white) { ctx.globalAlpha = o.white; ctx.drawImage(flip ? f.whm : f.wh, -f.w / 2, -f.h / 2); }
+    if (o.outline) ctx.drawImage(ringOf(f, flip, o.outline), -f.w / 2 - 2, -f.h / 2 - 2, f.w + 4, f.h + 4);
+    ctx.drawImage(flip ? f.m : f.c, -f.w / 2, -f.h / 2, f.w, f.h);
+    if (o.white) { ctx.globalAlpha = o.white; ctx.drawImage(flip ? f.whm : f.wh, -f.w / 2, -f.h / 2, f.w, f.h); }
     ctx.restore(); ctx.globalAlpha = 1;
   }
 
@@ -13612,7 +13821,7 @@ window.PG = window.PG || {};
       if (upB) for (let i = 0; i < 6 && G.parts.length < 360; i++) G.parts.push({ x: x + 8 - d * (2 + i), y: y + 15, vx: -d * (0.3 + fxr() * 0.8), vy: -0.3 - fxr() * 0.6, life: 14, max: 14, c: i & 1 ? '#ffffff' : '#e8f4f0', sz: i < 2 ? 2 : 1, g: 0.06 });
       if (B && nf && !calm && (F - fx.bAt) % 3 === 0 && trailRoom()) G.parts.push({ x: x + 8 - d * (7 + fxr() * 3), y: y + 13 + fxr() * 3, vx: -d * 0.15, vy: -0.15, life: 12, max: 12, c: ((F / 3) | 0) & 1 ? '#ffffff' : '#bff0ff', sz: 1, g: 0 });
       if (!A && !B) return null;
-      return hasSpr(POSE.penguin) ? { name: POSE.penguin, fi: 0, dy: 3 } : { name: c + '_fall', fi: 0, q: d, dy: 3 };
+      return hasSpr(POSE.penguin) ? { name: POSE.penguin, fi: 0 } : { name: c + '_fall', fi: 0, q: d, dy: 3 };
     }
     if (c === 'cat') {
       // 냥냥 2단 점프: a lilac ring puffs at its feet and paw dust falls (A rises), curled into a ball for the 10 f
@@ -13676,7 +13885,7 @@ window.PG = window.PG || {};
     } else if (e === '1') {                     // 김 모락모락: standing still >= 30 f, a 2 px puff from the head every 24 f, rising 0.3 px/f
       if (m.still < 30 || F - m.at < 24) return;
       m.at = F;
-      const A = anchorsOf(c + '_idle', 0), hx = A && A.H ? A.H[0] : 8, hy = A && A.H ? A.H[1] : 2;
+      const A = anchorsOf(c + '_idle', 0), hx = A ? Math.round(A.H[0] / RES) - 4 : 8, hy = 2;
       put({ x: p.x + (d > 0 ? hx : 15 - hx), y: headTop(p) + hy - 4, vy: -0.3, g: -0.3 * FX_KEEP, life: 24, max: 24, c: '#ffffff', sz: 2 });
     } else if (e === '2') {                // 착지 물방울: landing after vy > 1.5 - 4 droplets flicked sideways, 12 f
       if (!edge || g0 || !p.onGround || vy0 <= 1.5) return;
@@ -13829,6 +14038,7 @@ window.PG = window.PG || {};
     else if (!p.onGround) { name = p.vy < 0 ? c + '_jump' : c + '_fall'; fi = 0; }
     else if (Math.abs(p.vx) > 0.15) { name = c + '_walk'; fi = (p.walkT / 5) | 0; }
     p.dr = { x: p.x, y: p.y, pose: name, f: G.frame }; // (for the tests: mp.drawn)
+    if (!p.dead) contactShade(p.x + 8, 15, p.y + 16);
     const flip = p.facing < 0;
     let sq = p.sq;
     if (p.fx && p.fx.sq && !simHere(p)) sq = p.fx.sq;
@@ -13903,10 +14113,11 @@ window.PG = window.PG || {};
       const f = frameOf(e.type + '_dead', 0); if (!f) return;
       wrapDraw(e.y, (y) => {
         ctx.save(); ctx.translate(Math.round(e.x + 8), Math.round(y + 8)); ctx.rotate((((e.deadT / 5) | 0) % 4) * Math.PI / 2);
-        ctx.drawImage(e.vx < 0 ? f.m : f.c, -Math.round(f.w / 2), -Math.round(f.h / 2)); ctx.restore();
+        ctx.drawImage(e.vx < 0 ? f.m : f.c, -Math.round(f.w / 2), -Math.round(f.h / 2), f.w, f.h); ctx.restore();
       });
       return;
     }
+    if (e.state === 'active') contactShade(e.x + 8, 15, e.y + 16);
     const charging = e.type === 'sponge' && (e.chargeT > 0 || e.windT > 0);
     const ang = e.angry || charging;
     const soaked = e.soakT > 0 && e.state === 'active';
@@ -14073,9 +14284,25 @@ window.PG = window.PG || {};
       ctx.globalAlpha = 1;
     }
   }
+  // what stands on a platform shades it: a soft patch under its feet, smaller and paler as it leaves the ground, gone within
+  // a hop, and never past the platform's end. shadeOn: only while the round itself is drawn (no lobby preview, no podium)
+  let shadeOn = false;
+  const SHADE = [[1, 0.24, 0, 2], [0.78, 0.26, 0, 3], [0.5, 0.18, 0, 4], [0.62, 0.12, 4, 2]];   // [width, alpha, from, cells high]
+  function contactShade(cx, w, feet) {
+    if (!shadeOn || !MAP) return;
+    const c0 = clamp((cx / TS) | 0, 0, COLS - 1), r0 = clamp(((feet - 5 - PF_TOP) / TS) | 0, 0, ROWS - 1); if (isLiquid(MAP[r0][c0])) return;
+    const t = landTile(cx - 5, cx + 5, feet - 1, Math.min(PF_BOT, feet + 30)); if (t === null) return;
+    const r = Math.round((t - PF_TOP) / TS), on = (c) => c > 1 && c < COLS - 2 && solidCell(c, r) && !solidCell(c, r - 1);
+    let a = on(c0) ? c0 : on(c0 - 1) ? c0 - 1 : on(c0 + 1) ? c0 + 1 : -1; if (a < 0) return; let b = a; while (on(a - 1)) a--; while (on(b + 1)) b++;
+    const lo = a * TS + 1, hi = (b + 1) * TS - 1, k = 1 - Math.max(0, t - feet) / 30, h = Math.max(4, w * (0.5 + 0.5 * k)), fine = (v) => Math.round(v * RES) / RES, ga = ctx.globalAlpha;
+    ctx.fillStyle = '#160c26';
+    for (const [q, al, y, z] of SHADE) { const x0 = Math.max(lo, fine(cx - h * q / 2)), x1 = Math.min(hi, fine(cx + h * q / 2)); if (x1 > x0) { ctx.globalAlpha = ga * al * (0.35 + 0.65 * k); ctx.fillRect(x0, t + y / RES, x1 - x0, z / RES); } }
+    ctx.globalAlpha = ga;
+  }
   function drawItems() {
     for (const it of G.items) {
       if (ITEM_LIFE - it.age < FLASH && ((G.frame >> 2) & 1)) continue;
+      if (!it.floating) contactShade(it.x + 8, 11, it.y + 16);
       const bob = it.age < 10 ? -Math.round(Math.sin((it.age / 10) * Math.PI) * 3) : it.floating ? Math.round(Math.sin((G.frame + it.x) * 0.08)) : 0;
       wrapDraw(it.y, (y) => drawEnt('item_' + it.type, 0, it.x, y + bob, false));
     }
@@ -14084,6 +14311,7 @@ window.PG = window.PG || {};
     const k = G.pickup; if (!k) return;
     if (k.land > PICKUP_LIFE - FLASH && ((G.frame >> 2) & 1)) return;
     const bob = k.onGround ? Math.round(Math.sin(G.frame * 0.12) * 1.2) - 1 : 0;
+    contactShade(k.x + 8, 11, k.y + 16);
     wrapDraw(k.y, (y) => drawEnt('pw_' + k.type, 0, k.x, y + bob, false));
     if ((G.frame >> 3) % 3 === 0) { ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.round(k.x + 13), Math.round(k.y + 1 + bob), 1, 3); ctx.fillRect(Math.round(k.x + 12), Math.round(k.y + 2 + bob), 3, 1); }
   }
@@ -14222,6 +14450,7 @@ window.PG = window.PG || {};
       return;
     }
     if (b.state === 'defeat' && b.t >= DEFEAT_BOOM) return;
+    if (!fly && b.onGround) contactShade(b.x + 16, 29, b.y + 32);
     const sp = bossSprite(b);
     const f = b.state === 'fight' || b.state === 'down' ? bossFrame(sp[0], sp[1], b.phase) : frameOf(sp[0], sp[1]);
     if (!f) return;
@@ -14301,7 +14530,7 @@ window.PG = window.PG || {};
       if (h.dead) continue;
       if (h.kind === 'wave') {
         const f = frameOf('shockwave', h.t >> 2);
-        if (f) { const hh = h.t < 9 ? Math.max(2, Math.round(8 * h.t / 9)) : 8; ctx.drawImage(h.vx < 0 ? f.m : f.c, 0, 8 - hh, 16, hh, Math.round(h.x), Math.round(h.y - hh), 16, hh); }
+        if (f) { const hh = h.t < 9 ? Math.max(2, Math.round(8 * h.t / 9)) : 8; const q = f.k || 1; ctx.drawImage(h.vx < 0 ? f.m : f.c, 0, (8 - hh) * q, 16 * q, hh * q, Math.round(h.x), Math.round(h.y - hh), 16, hh); }
       }
       else if (h.kind === 'spore') {
         if (h.state === 'fly') drawRaw('spore', h.t >> 3, h.x, h.y);
@@ -14409,7 +14638,7 @@ window.PG = window.PG || {};
     const lv = Math.max(0, G.lives);
     const shown = Math.min(lv, 5);
     const lifeBlink = G.ticketFlash > 0 && ((G.ticketFlash >> 3) & 1);
-    const lifeName = G.p && G.p.char !== 'duck' ? 'life_' + G.p.char : 'life';
+    const lifeName = 'life_' + (G.p && isChar(G.p.char) ? G.p.char : 'duck');
     for (let i = 0; i < shown; i++) if (!(lifeBlink && i === shown - 1)) drawRaw(lifeName, 0, 4 + i * 9, 0);
     if (lv > 5) text('x' + lv, 4 + 5 * 9 + 1, 1, '#ffd447');
     text(String(G.score), 4, 9, '#fbf0d9');
@@ -14566,7 +14795,7 @@ window.PG = window.PG || {};
         const f = frameOf(SPR_CROWN, 0);
         // (over a worn hat: 1 px above its top row, as over a bare head - the crown's own outline reaches its row 6, so
         // headTop - 7 would sit on the hat's top row; lookReach is the same idle-0 measure headTop's lift comes from)
-        if (f) { const cf = pk === 0 ? f : tintOf(f, MEDALS[pk], 0.75); ctx.drawImage(cf.c, Math.round(p.x + 4), Math.round(p.y - 7 - Math.max(0, lookReach(p.char, p.look) + 1))); }
+        if (f) { const cf = pk === 0 ? f : tintOf(f, MEDALS[pk], 0.75); ctx.drawImage(cf.c, Math.round(p.x + 4), Math.round(p.y - 7 - Math.max(0, lookReach(p.char, p.look) + 1)), f.w, f.h); }
       }
     }
     troPodCups();
@@ -14611,20 +14840,23 @@ window.PG = window.PG || {};
     try { renderScene(); } finally { easeOut(es); if (sw) hostDisplayOut(sw); }
   }
   function renderScene() {
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.setTransform(RES, 0, 0, RES, 0, 0);
     ctx.imageSmoothingEnabled = false;
     ctx.globalAlpha = 1;
     let sx = 0, sy = 0;
     if (G.shake > 0 && G.mode !== 'paused') { sx = Math.round((fxr() * 2 - 1) * G.shake); sy = Math.round((fxr() * 2 - 1) * G.shake * 0.6); }
-    ctx.fillStyle = '#071417'; ctx.fillRect(0, 0, W, H);
+    // (the background is opaque: the screen is cleared under it only where a shake uncovers it - a whole-screen fill less a frame)
+    ctx.fillStyle = '#071417'; ctx.fillRect(0, 0, W, sx || sy || !roundCanvas ? H : PF_TOP);
     ctx.save();
     ctx.beginPath(); ctx.rect(0, PF_TOP, W, PF_H); ctx.clip();
     ctx.translate(sx, sy);
     const inTrans = G.mode === 'transition' || (G.mode === 'paused' && G.pausedFrom === 'transition');
-    if (roundCanvas) ctx.drawImage(roundCanvas, 0, PF_TOP);
+    if (roundCanvas) ctx.drawImage(roundCanvas, 0, PF_TOP, W, PF_H);
     drawWisps();
     if (G.mode === 'podium') { drawPodium(); ctx.restore(); drawHUD(); syncDOM(); return; }
     drawMarkers(false); // (multiplayer ground markers: floor decals under everything below)
+    const stage = partyWinOn();   // (파티: the winner stage draws the animals itself, over the dimmed arena)
+    shadeOn = !stage;
     if (!inTrans) {
       drawItems();
       drawPickup();
@@ -14634,8 +14866,8 @@ window.PG = window.PG || {};
     drawKfx(true); // (v4 rings lying on the floor: the capy's slam splash, the frog's lily pads)
     miniDraw(false); // (파티: a minigame's layer behind the animals)
     for (const p of G.players) drawDucklings(p);   // (v4 뽑기 e7: under every animal)
-    const stage = partyWinOn();   // (파티: the winner stage draws the animals itself, over the dimmed arena)
     if (!stage) for (let k = G.players.length - 1; k >= 0; k--) drawPosed(G.players[k]);
+    shadeOn = false;
     drawWater();
     miniDraw(true);  // (파티: the rising water over the animals, the free crown in front)
     hotDraw();       // (막판 열탕: the boiling water over the floor, in front of the animals)
@@ -14774,10 +15006,16 @@ window.PG = window.PG || {};
   // colour the bust takes, distinction §2.10 - recoloured first, then the items are drawn on it)
   function portraitCanvas(c, name, size, lk, tw) {
     const cv = document.createElement('canvas'); cv.width = size; cv.height = size;
-    const x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
-    const f = name === 'portrait_' && lookOn(lk) ? lookPortrait(c, lk, tw) : tw > 0 ? twinFrame(frameOf(name + c, 0), name + c, tw) : frameOf(name + c, 0);
-    if (f) x.drawImage(f.c, 0, 0, f.w, f.h, 0, 0, size, size);
+    paintArt(cv, name === 'portrait_' && lookOn(lk) ? lookPortrait(c, lk, tw) : tw > 0 ? twinFrame(frameOf(name + c, 0), name + c, tw) : frameOf(name + c, 0));
     return cv;
+  }
+  // frame f filling the page canvas cv. An animal's fine art is painted at twice its own size and the browser scales that
+  // down smoothly: at any size on the page its lines stay even (dropping whole cells would break the outlines)
+  function paintArt(cv, f) {
+    const x = cv.getContext('2d'), n = f && f.k > 1 ? f.c.width * 2 : 0;
+    if (n && cv.width !== n) { cv.width = n; cv.height = n; cv.style.imageRendering = 'auto'; }
+    x.clearRect(0, 0, cv.width, cv.height); x.imageSmoothingEnabled = false;
+    if (f) x.drawImage(f.c, 0, 0, f.c.width, f.c.height, 0, 0, cv.width, cv.height);
   }
   function buildPicker() {
     if (!dom.pick) return;
@@ -14801,8 +15039,8 @@ window.PG = window.PG || {};
     const ls = myLooks(); if (!box || box._lk === ls) return;
     box._lk = ls;
     for (const cv of box.querySelectorAll('canvas.pg-pick-art')) {
-      const c = cv.parentNode && cv.parentNode.dataset ? cv.parentNode.dataset.char : '', x = cv.getContext('2d'), f = isChar(c) ? lookPortrait(c, aniLook(ls, c), 0) : null;
-      x.clearRect(0, 0, cv.width, cv.height); if (f) { x.imageSmoothingEnabled = false; x.drawImage(f.c, 0, 0, f.w, f.h, 0, 0, cv.width, cv.height); }
+      const c = cv.parentNode && cv.parentNode.dataset ? cv.parentNode.dataset.char : '', f = isChar(c) ? lookPortrait(c, aniLook(ls, c), 0) : null;
+      paintArt(cv, f);
     }
   }
   function syncPicker() {
@@ -15387,6 +15625,9 @@ window.PG = window.PG || {};
     dom.screen.style.width = Math.floor(W * s) + 'px';
     dom.screen.style.height = Math.floor(H * s) + 'px';
     screenScale = Math.floor(W * s) / W;
+    // (a whole number of screen pixels per canvas pixel stays sharp; any other scale is smoothed: 3 canvas pixels per game
+    // pixel are too fine to be dropped or doubled unevenly)
+    if (canvas) { const q = screenScale * (window.devicePixelRatio || 1) / RES, m = Math.abs(q - Math.round(q)) < 0.01 && q > 0.9 ? '' : 'auto'; if (canvas.style.imageRendering !== m) canvas.style.imageRendering = m; }
     if (dom.app) {
       const st = dom.app.style;
       if (cols) {
@@ -15416,9 +15657,9 @@ window.PG = window.PG || {};
     dom.app = $('pg-app'); dom.stage = $('pg-stage'); dom.frame = $('pg-frame'); dom.screen = $('pg-screen');
     canvas = $('pg-canvas');
     if (!canvas) { canvas = mk(W, H); canvas.id = 'pg-canvas'; (dom.screen || document.body).appendChild(canvas); }
-    canvas.width = W; canvas.height = H;
+    canvas.width = W * RES; canvas.height = H * RES;   // (every drawing keeps 256 x 224 coordinates: renderScene scales by RES)
     try { canvas.setAttribute('aria-label', GAME_NAME + ' 게임 화면'); } catch (e) { /* ignore */ }
-    ctx = canvas.getContext('2d');
+    ctx = canvas.getContext('2d', { alpha: false });   // (always painted edge to edge: the page need not blend it)
     dom.title = $('pg-title'); dom.pause = $('pg-pause'); dom.over = $('pg-over'); dom.ending = $('pg-ending');
     dom.banner = $('pg-banner'); dom.bannerMain = $('pg-banner-main'); dom.bannerSub = $('pg-banner-sub');
     dom.titleHi = $('pg-title-hi'); dom.overScore = $('pg-over-score'); dom.overHi = $('pg-over-hi'); dom.overRound = $('pg-over-round'); dom.overNew = $('pg-over-new');
@@ -17010,7 +17251,7 @@ window.PG = window.PG || {};
     idx = clamp(idx | 0, 0, list.length - 1);
     LV = list[idx]; MAP = LV.map; G.rid++;
     buildWater(MAP);
-    roundCanvas = buildRoundCanvas(LV);
+    roundCanvas = buildRoundCanvas(LV); if (kind === 'l') warmRound(list[idx + 1]);
     G.gather = { x: LV.gather.col * TS + 4, y: PF_TOP + LV.gather.row * TS + 4 };
     if (kind !== 'l') { G.arena = idx; G.round = 0; G.arenaKind = kind; } else G.round = idx;
     NET.viewIdx = idx; NET.viewKind = kind;
@@ -17654,9 +17895,7 @@ window.PG = window.PG || {};
     }
   }
   function drawArt(cv, c, prefix) {
-    if (!cv) return;
-    const x = cv.getContext('2d'); x.imageSmoothingEnabled = false; x.clearRect(0, 0, cv.width, cv.height);
-    const f = frameOf(prefix + c, 0); if (f) x.drawImage(f.c, 0, 0, f.w, f.h, 0, 0, cv.width, cv.height);
+    if (cv) paintArt(cv, frameOf(prefix + c, 0));
   }
   // ---- 손님은 온라인 불가 (design/friends.md "As built (invites)"): on the deploy with the cloud, online play - 방 만들기,
   // 코드로 참여, the open rooms, an invite link - is for a signed-in Google account only. A guest (or signed out) gets
@@ -18294,7 +18533,7 @@ window.PG = window.PG || {};
     // the "me" spotlight: frames since its last trigger (huge when none) and whether it is drawn now
     spot: () => ({ age: spotAge(), on: G.online && multi() && spotAge() >= 0 && spotAge() < (reducedMotion() ? SPOT_CALM_F : SPOT_F) }),
     // (tests) the pixels of a body pose / life_ / portrait_ frame as the twin of seat `slot` (slot 0: as drawn naturally)
-    twinPixels(name, i, slot) { const f = twinFrame(frameOf(name, i), name, slot | 0); return f ? f.c.getContext('2d').getImageData(0, 0, f.w, f.h) : null; },
+    twinPixels(name, i, slot) { const f = twinFrame(frameOf(name, i), name, slot | 0); return f ? f.c.getContext('2d').getImageData(0, 0, f.c.width, f.c.height) : null; },
     twinReset() { twinCache = new WeakMap(); twinMaps.clear(); },   // (tests) every twin frame is made again on its next draw
     pause: pauseGame, resume: resumeGame, toTitle,
     // online (PG.Net): drive the 친구와 하기 / room flow of this page like a player would
@@ -18776,10 +19015,11 @@ window.PG = window.PG || {};
       frame(c, anim, fi, lk, tw) {
         const name = c + '_' + anim; let f = frameOf(name, fi); if (!f) return null;
         if (tw > 0) f = twinFrame(f, name, tw);
-        const L = lookFrame(f, name, fi, lookParse(lk)); return L === f ? null : { url: L.c.toDataURL(), w: L.w, h: L.h };
+        const L = lookFrame(f, name, fi, lookParse(lk)); return L === f ? null : { url: L.c.toDataURL(), w: L.c.width, h: L.c.height };
       },
-      pixels(c, anim, fi, lk, tw) { const name = c + '_' + anim; let f = frameOf(name, fi); if (!f) return null; if (tw > 0) f = twinFrame(f, name, tw); const L = lookFrame(f, name, fi, lookParse(lk)), s = mk(L.w, L.h), x = s.getContext('2d'); x.drawImage(L.c, 0, 0); return { w: L.w, h: L.h, d: Array.from(x.getImageData(0, 0, L.w, L.h).data) }; },
-      portrait(c, lk, tw) { const f = lookPortrait(c, lookParse(lk), tw | 0); if (!f) return null; const s = mk(f.w, f.h), x = s.getContext('2d'); x.drawImage(f.c, 0, 0); return { w: f.w, h: f.h, d: Array.from(x.getImageData(0, 0, f.w, f.h).data) }; },
+      pixels(c, anim, fi, lk, tw) { const name = c + '_' + anim; let f = frameOf(name, fi); if (!f) return null; if (tw > 0) f = twinFrame(f, name, tw); const L = lookFrame(f, name, fi, lookParse(lk)), s = mk(L.c.width, L.c.height), x = s.getContext('2d'); x.drawImage(L.c, 0, 0); return { w: s.width, h: s.height, d: Array.from(x.getImageData(0, 0, s.width, s.height).data) }; },
+      portrait(c, lk, tw) { const f = lookPortrait(c, lookParse(lk), tw | 0); if (!f) return null; const s = mk(f.c.width, f.c.height), x = s.getContext('2d'); x.drawImage(f.c, 0, 0); return { w: s.width, h: s.height, d: Array.from(x.getImageData(0, 0, s.width, s.height).data) }; },
+      cells(id, part, deg) { const it = itemCells(id, part, deg); return it ? { w: it.w, h: it.h, px: it.px, py: it.py, d: Array.from(new Uint8ClampedArray(it.d.buffer)) } : null; },
       item(id, part) { const it = itemFrame(id, part); if (!it) return null; const s = mk(it.w, it.h), x = s.getContext('2d'); x.drawImage(it.c, 0, 0); return { w: it.w, h: it.h, px: it.px, py: it.py, d: Array.from(x.getImageData(0, 0, it.w, it.h).data) }; },
       lift: (c, lk) => lookLift(c, lookParse(lk)), reach: (c, lk) => lookReach(c, lookParse(lk)),
       headTop: (slot) => { const p = G.players.find((q) => q.slot === (slot | 0)); return p ? headTop(p) : null; },

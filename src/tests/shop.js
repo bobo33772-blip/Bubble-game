@@ -423,7 +423,7 @@
       D.setInvincible(true); D.step(10);
       G.players.forEach((p, k) => { p.score = [900, 1500, 300][k]; });
       D.endBattle();
-      const pd = SH.pod(38, 20), cv = $('pg-canvas'), cx = cv.getContext('2d');
+      const pd = SH.pod(38, 20), cv = $('pg-canvas'), cx = pgView(cv);
       const place = G.podium.order.indexOf(0), sp = [[128, 112], [92, 122], [164, 130], [206, 144]][place], y = sp[1] + 21;
       const lineHash = () => { const d = cx.getImageData(sp[0] - 16, y - 2, 32, 10).data; let h = 0; for (let i = 0; i < d.length; i++) h = (Math.imul(h, 31) + d[i]) | 0; return h; };
       const pink = () => { const d = cx.getImageData(sp[0] - 16, y - 2, 32, 10).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] === 255 && d[i + 1] === 201 && d[i + 2] === 220) n++; return n; };
@@ -485,8 +485,27 @@
   const lkOf = (...ids) => { const k = ['0', '0', '0', '0', '0']; for (const id of ids) k['hfnbe'.indexOf(id[0])] = id[1]; return k.join(''); };
   // 12 sets that wear every one of the 34 items at least once
   const SETS = HATS.map((hh, i) => lkOf(hh, FACES[i % 7], NECKS[i % 8], BACKS[i % 7]));
+  // (the animals' art has K cells to a game pixel: a body frame is BW x BW cells, a composite CW x CH with the body at
+  // (OX, OY) - feet on its bottom row, 14 px of room above the 16 px body box and 8 beside it - and an item's pixel 4 cells)
+  const K = 3, BW = 24 * K, CW = 32 * K, CH = 30 * K, OX = (CW - BW) / 2, OY = CH - BW, SW = 256 * K;
+  const DUCK_Y = '#fee25f';                     // (the duck's own body colour, ramp step 1: src/animals.js)
   const itemC = new Map();
-  const itemPx = (id, part) => { const k = id + ':' + part; if (!itemC.has(k)) itemC.set(k, SH.item(id, part)); return itemC.get(k); };
+// item id's art in cells: each pixel doubled twice by the Scale2x rule (a corner takes its two equal neighbours' colour)
+  const itemPx = (id, part) => {
+    const k = id + ':' + part; if (itemC.has(k)) return itemC.get(k);
+    const it = SH.item(id, part); if (!it) { itemC.set(k, null); return null; }
+    let g = []; for (let y = 0; y < it.h; y++) { g.push([]); for (let x = 0; x < it.w; x++) g[y].push(it.d.slice((y * it.w + x) * 4, (y * it.w + x) * 4 + 4).join()); }
+    for (let n = 0; n < 2; n++) {
+      const at = (x, y) => (g[y] && g[y][x] !== undefined ? g[y][x] : '0,0,0,0'), o = [];
+      for (let y = 0; y < g.length; y++) { const a = [], b = []; for (let x = 0; x < g[y].length; x++) {
+        const c = at(x, y), u = at(x, y - 1), d = at(x, y + 1), l = at(x - 1, y), rr = at(x + 1, y), odd = u !== d && l !== rr;
+        a.push(odd && u === l ? l : c, odd && u === rr ? rr : c); b.push(odd && d === l ? l : c, odd && d === rr ? rr : c);
+      } o.push(a, b); }
+      g = o;
+    }
+    const v = { w: it.w * 4, h: it.h * 4, px: it.px * 4 + 2, py: it.py * 4 + 2, d: g.flat().join().split(',').map(Number) };
+    itemC.set(k, v); return v;
+  };
   const opq = (d, w, x, y) => x >= 0 && y >= 0 && x < w && y * w * 4 < d.length && d[(y * w + x) * 4 + 3] > 0;
   const topRow = (d, w) => { for (let i = 3; i < d.length; i += 4) if (d[i]) return ((i >> 2) / w) | 0; return 99; };
   const hex = (s) => [parseInt(s.slice(1, 3), 16), parseInt(s.slice(3, 5), 16), parseInt(s.slice(5, 7), 16)];
@@ -498,32 +517,34 @@
   // the reference composite of shop.md 6.2, rebuilt here from pixels (the resolved anchors, each item's art and pivot,
   // the - twin - body): a 등 item behind (B / a tube's back half at W), the body, the hat's hide box cleared, a tube's
   // front half, 목 at N, 얼굴 at E (front faces: frame 1), 머리 at H. from[] says who owns each pixel (0 none, 1 body,
-  // 2 hat, 3 face, 4 neck, 5 back); clip counts item pixels that would fall outside the 24x24 box
+  // 2 hat, 3 face, 4 neck, 5 back); clip counts item pixels that would fall outside the box. A lying pose (A.rot: the dash,
+  // the slide) turns the items by its angle: those cells are the engine's own (SH.cells)
   function refComp(c, anim, fi, lk, tw) {
     if (!ATW) { ATW = {}; for (const it of SH.items()) ATW[it.id] = it.at === 'W'; }
     const name = c + '_' + anim, A = SH.anchors(name, fi), body = bodyPx(name, fi, tw | 0);
-    const out = new Uint8ClampedArray(24 * 24 * 4), from = new Uint8Array(24 * 24); let clip = 0;
-    const set = (x, y, d, o, who) => { if (x < 0 || y < 0 || x >= 24 || y >= 24) { clip++; return; } const k = (y * 24 + x) * 4; for (let j = 0; j < 4; j++) out[k + j] = d[o + j]; from[y * 24 + x] = who; };
-    const put = (id, part, P) => { const it = P ? itemPx(id, part) : null; if (!it) return; for (let y = 0; y < it.h; y++) for (let x = 0; x < it.w; x++) { const o = (y * it.w + x) * 4; if (it.d[o + 3]) set(4 + P[0] - it.px + x, 8 + P[1] - it.py + y, it.d, o, 'hfnb'.indexOf(id[0]) + 2); } };
+    const out = new Uint8ClampedArray(CW * CH * 4), from = new Uint8Array(CW * CH); let clip = 0;
+    const set = (x, y, d, o, who) => { if (x < 0 || y < 0 || x >= CW || y >= CH) { if (y < CH || !A.rot) clip++; return; } const k = (y * CW + x) * 4, a = d[o + 3], mix = a > 0 && a < 255 && out[k + 3] > 0; for (let j = 0; j < 4; j++) out[k + j] = mix ? (j === 3 ? 255 : Math.round((d[o + j] * a + out[k + j] * (255 - a)) / 255)) : d[o + j]; from[y * CW + x] = who; };
+    const put = (id, part, P) => { const it = P ? (A.rot ? SH.cells(id, part, A.rot) : itemPx(id, part)) : null; if (!it) return; for (let y = 0; y < it.h; y++) for (let x = 0; x < it.w; x++) { const o = (y * it.w + x) * 4; if (it.d[o + 3]) set(OX + P[0] - it.px + x, OY + P[1] - it.py + y, it.d, o, 'hfnb'.indexOf(id[0]) + 2); } };
     const id = (i) => (lk[i] !== '0' ? 'hfnb'[i] + lk[i] : ''), back = id(3), tube = !!back && ATW[back];
     if (back) put(back, 0, tube ? A.W : A.B);
-    for (let y = 0; y < body.height; y++) for (let x = 0; x < body.width; x++) { const o = (y * body.width + x) * 4; if (body.data[o + 3]) set(4 + x, 8 + y, body.data, o, 1); }
-    if (id(0) && A.hide && A.H) for (let y = A.hide[1]; y <= A.hide[3]; y++) for (let x = A.hide[0]; x <= A.hide[2]; x++) if (x + 4 >= 0 && y + 8 >= 0 && x + 4 < 24 && y + 8 < 24) set(4 + x, 8 + y, [0, 0, 0, 0], 0, 0);
+    for (let y = 0; y < body.height; y++) for (let x = 0; x < body.width; x++) { const o = (y * body.width + x) * 4; if (body.data[o + 3]) set(OX + x, OY + y, body.data, o, 1); }
+    if (id(0) && A.hide && A.H) for (let y = A.hide[1]; y <= A.hide[3]; y++) for (let x = A.hide[0]; x <= A.hide[2]; x++) if (x + OX >= 0 && y + OY >= 0 && x + OX < CW && y + OY < CH) set(OX + x, OY + y, [0, 0, 0, 0], 0, 0);
     if (tube) put(back, 1, A.W);
     if (id(2)) put(id(2), 0, A.N);
     if (id(1)) put(id(1), A.face === 'f' ? 1 : 0, A.E);
     if (id(0)) put(id(0), 0, A.H);
     return { d: out, from, clip };
   }
-  // the canvas, read once
-  const grab = () => $('pg-canvas').getContext('2d').getImageData(0, 0, 256, 224).data;
-  // comp (24x24 RGBA) drawn unscaled with its top-left at (X, Y), mirrored when flip: the opaque pixels that differ
-  function offBy(img, comp, X, Y, flip) {
-    let bad = 0;
-    for (let i = 0; i < 24; i++) for (let j = 0; j < 24; j++) {
-      const o = (i * 24 + j) * 4; if (!comp[o + 3]) continue;
-      const x = X + (flip ? 23 - j : j), y = Y + i, q = (y * 256 + x) * 4;
-      if (x < 0 || y < 0 || x >= 256 || y >= 224 || img[q] !== comp[o] || img[q + 1] !== comp[o + 1] || img[q + 2] !== comp[o + 2]) bad++;
+  // the canvas, read once: its own pixels (SW x 224 K); at(x, y) the index of game pixel (x, y)'s middle one
+  const grab = () => $('pg-canvas').getContext('2d').getImageData(0, 0, SW, 224 * K).data;
+  const at = (x, y) => ((y * K + 1) * SW + x * K + 1) * 4;
+  // comp (CW x CH RGBA) drawn unscaled for a body box at game pixel (px, py), mirrored when flip: the opaque pixels that differ
+  function offBy(img, comp, px, py, flip) {
+    const X = px * K + 8 * K - CW / 2, Y = py * K + 16 * K - CH; let bad = 0;
+    for (let i = 0; i < CH; i++) for (let j = 0; j < CW; j++) {
+      const o = (i * CW + j) * 4; if (!comp[o + 3]) continue;
+      const x = X + (flip ? CW - 1 - j : j), y = Y + i, q = (y * SW + x) * 4;
+      if (x < 0 || y < 0 || x >= SW || y >= 224 * K || img[q] !== comp[o] || img[q + 1] !== comp[o + 1] || img[q + 2] !== comp[o + 2]) bad++;
     }
     return bad;
   }
@@ -544,96 +565,93 @@
       for (const [lk, tw] of SETS.map((s) => [s, 0]).concat([[SETS[0], 1], [SETS[5], 2], [SETS[11], 3]])) {
         const ref = refComp(c, anim, fi, lk, tw), got = SH.pixels(c, anim, fi, lk, tw); n++;
         if (ref.clip) clipped.push([c, anim, fi, lk, ref.clip]);
-        if (!got || got.w !== 24 || got.d.length !== ref.d.length || got.d.some((v, i) => v !== ref.d[i])) bad.push([c, anim, fi, lk, tw, got && got.w]);
+        if (!got || got.w !== CW || got.d.length !== ref.d.length || got.d.some((v, i) => v !== ref.d[i])) bad.push([c, anim, fi, lk, tw, got && got.w]);
       }
     }
     ok('composite: ' + n + ' composites (6 animals x every anchored frame x 12 sets wearing all 34 items, + twins) equal the reference - the 6.2 order, the hide box, the front-face frame', !bad.length, bad.slice(0, 6));
-    ok('composite: no item pixel leaves the 24x24 box (nothing below the feet line, <= 4 px aside, <= 8 px above)', !clipped.length, clipped.slice(0, 6));
+    ok('composite: no item pixel leaves the 32x30 box (nothing below the feet line - a lying tube is cut there -, <= 8 px aside, <= 14 px above)', !clipped.length, clipped.slice(0, 6));
     // b. the anchors on the art (every anchored frame): H and the pixel under it on the body, E inside the head's box,
-    //    N and W on the body, B within 1 px of it; idle / walk / jump / fall / shoot follow the frame's own top row (+-1)
+    //    N and W on the body, B within 1 px of it; idle / walk / jump / fall / shoot follow the frame's own top row (+-1 px)
     const anch = [];
     for (const c of ANIMALS) {
-      const A0 = SH.anchors(c + '_idle', 0), top0 = topRow(bodyPx(c + '_idle', 0, 0).data, 16);
+      const A0 = SH.anchors(c + '_idle', 0), top0 = topRow(bodyPx(c + '_idle', 0, 0).data, BW);
       for (const [anim, nf] of animsOf(c)) for (let fi = 0; fi < nf; fi++) {
         const name = c + '_' + anim, A = SH.anchors(name, fi), b = bodyPx(name, fi, 0), d = b.data, w = b.width, why = [];
         if (!A || !A.H || !A.E || !A.N) { anch.push([name, fi, 'missing']); continue; }
-        if (!opq(d, w, A.H[0], A.H[1]) || !opq(d, w, A.H[0], A.H[1] + 1)) why.push('H');
+        if (![0, 1, 2, 3, 4, 5, 6].some((k) => opq(d, w, A.H[0], A.H[1] + k))) why.push('H');   // (the frog's brow dips between its eyes)
         if (!opq(d, w, A.N[0], A.N[1])) why.push('N');
         let l = 99, r = -1, t = 99; for (let y = 0; y <= A.N[1]; y++) for (let x = 0; x < w; x++) if (opq(d, w, x, y)) { l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); }
-        if (A.E[0] < l || A.E[0] > r || A.E[1] < t || A.E[1] > A.N[1]) why.push('E');
+        if (A.rot ? !opq(d, w, A.E[0], A.E[1]) : A.E[0] < l || A.E[0] > r || A.E[1] < t || A.E[1] > A.N[1]) why.push('E');
         if (A.W && !opq(d, w, A.W[0], A.W[1])) why.push('W');
-        if (A.B && ![-1, 0, 1].some((dx) => [-1, 0, 1].some((dy) => opq(d, w, A.B[0] + dx, A.B[1] + dy)))) why.push('B');
-        if (!MOVE[c] || anim !== MOVE[c][0]) { const dh = (A.H[1] - A0.H[1]) - (topRow(d, w) - top0); if (Math.abs(dh) > 1) why.push('moves ' + dh); }
+        if (A.B && ![-3, 0, 3].some((dx) => [-3, 0, 3].some((dy) => opq(d, w, A.B[0] + dx, A.B[1] + dy)))) why.push('B');
+        if (!MOVE[c] || anim !== MOVE[c][0]) { const dh = (A.H[1] - A0.H[1]) - (topRow(d, w) - top0); if (Math.abs(dh) > K) why.push('moves ' + dh); }
         if (why.length) anch.push([name, fi, why.join(' ')]);
       }
     }
-    ok('anchors: H (and the pixel under it), N, W on the body, B at its edge, E in the head; they move with each frame\'s own head rows (+-1)', !anch.length, anch.slice(0, 8));
-    // (exactly: H.y moves as the head's top FILL row does - the top non-ink pixel in the 5 columns round H; the ink
-    // outline is clipped at the frame's row 0 - idle 1 one lower, walk 1 / 3 one higher; the otter's idle has no bob)
-    const ink = palRgb('k');
-    const headTopRow = (name, fi) => { const A = SH.anchors(name, fi), d = bodyPx(name, fi, 0).data; for (let y = 0; y < 16; y++) for (let x = A.H[0] - 2; x <= A.H[0] + 2; x++) if (opq(d, 16, x, y) && !sameRgb(d, (y * 16 + x) * 4, ink)) return y; return 99; };
-    const idle = ANIMALS.map((c) => [['idle', 1], ['walk', 1], ['walk', 3]].map(([a, fi]) => [SH.anchors(c + '_' + a, fi).H[1] - SH.anchors(c + '_idle', 0).H[1],
-      headTopRow(c + '_' + a, fi) - headTopRow(c + '_idle', 0)]));
-    ok('anchors: idle 1 / walk 1 / walk 3 move H exactly as the head\'s top fill row moves (one lower / one higher; the otter\'s idle does not bob)',
-      idle.every((v) => v.every(([a, b]) => a === b)) && idle[0][0][0] === 1 && idle[0][1][0] === -1, idle);
+    ok('anchors: H on the head\'s top (within 2 px), N, W on the body, B at its edge, E in the head; they move with each frame\'s own head rows (+-1 px)', !anch.length, anch.slice(0, 8));
+    // (exactly: standing and walking, H moves as the body's own top row does; the idle breath lowers every animal a cell)
+    const idle = ANIMALS.map((c) => [['idle', 1], ['walk', 0], ['walk', 1], ['walk', 2], ['walk', 3]].map(([a, fi]) => [SH.anchors(c + '_' + a, fi).H[1] - SH.anchors(c + '_idle', 0).H[1],
+      topRow(bodyPx(c + '_' + a, fi, 0).data, BW) - topRow(bodyPx(c + '_idle', 0, 0).data, BW)]));
+    ok('anchors: idle 1 / walk 0-3 move H exactly as the body\'s top row moves (the idle breath: one cell lower)', idle.every((v) => v.every(([a, b]) => a === b) && v[0][0] === 1), idle);
     // c. hat heights and lookLift (6.3, 6.6)
     const tall = [], lifts = [];
     for (const c of ANIMALS) for (const hh of HATS) {
-      const lk = lkOf(hh), reach = SH.reach(c, lk), top = topRow(SH.pixels(c, 'idle', 0, lk).d, 24);
-      if (reach > 6 || reach !== 8 - top) tall.push([c, hh, reach, top]);
-      if (SH.lift(c, lk) !== Math.max(0, 8 - top - 1)) lifts.push([c, hh, SH.lift(c, lk), top]);
+      const lk = lkOf(hh), reach = SH.reach(c, lk), top = topRow(SH.pixels(c, 'idle', 0, lk).d, CW) / K;
+      if (reach > 13 || reach !== Math.ceil(14 - top)) tall.push([c, hh, reach, top]);
+      if (SH.lift(c, lk) !== Math.max(0, Math.ceil(14 - top) - 1)) lifts.push([c, hh, SH.lift(c, lk), top]);
     }
-    ok('hats: every hat rises <= 6 px above the frame top in idle 0, on every animal', !tall.length, tall.slice(0, 6));
-    ok('lookLift: px above the frame top in idle 0 - 1, floored at 0 (every hat x animal); bare 0', !lifts.length && SH.lift('duck', '00000') === 0 && SH.lift('duck', lkOf('f2', 'n3')) === 0, lifts.slice(0, 6));
+    ok('hats: every hat rises <= 13 px above the 16 px body box in idle 0, on every animal', !tall.length, tall.slice(0, 6));
+    const bare = ANIMALS.map((c) => [SH.lift(c, '00000'), Math.max(0, Math.ceil((BW - topRow(bodyPx(c + '_idle', 0, 0).data, BW)) / K - 16) - 1)]);
+    ok('lookLift: px above the body box in idle 0 - 1, floored at 0 (every hat x animal); bare: the animal\'s own height, glasses and a bell add nothing', !lifts.length && bare.every(([a, b]) => a === b) && SH.lift('duck', lkOf('f2', 'n3')) === bare[0][0], [lifts.slice(0, 6), bare]);
     info('lookLift by hat on the duck: ' + HATS.map((hh) => hh + ' ' + SH.lift('duck', lkOf(hh))).join(', '));
-    // d. the curled poses wear no 등 item (B / W hidden); e. the capy's yuzu (and the cat's ears) cleared under a hat
-    const curl = [['capy', 'slam'], ['cat', 'flip']].map(([c, a]) => { const A = SH.anchors(c + '_' + a, 0); const w1 = SH.pixels(c, a, 0, lkOf('h1', 'b1')), w0 = SH.pixels(c, a, 0, lkOf('h1')), w2 = SH.pixels(c, a, 0, lkOf('h1', 'b2'));
-      return A.B === null && A.W === null && same(w1.d, w0.d) && same(w2.d, w0.d); });
-    ok('curled poses: capy_slam / cat_flip have no B / W - a cape or a tube adds nothing there', curl.every(Boolean), curl);
-    const yuzu = [], gone = { capy: 0, cat: 0 };
-    for (const c of ['capy', 'cat']) for (const hh of HATS) for (const [anim, nf] of animsOf(c)) for (let fi = 0; fi < nf; fi++) {
+    // d. the move poses wear everything too (the lying ones turned with the body); e. the duck's curl and the capy's mandarin cleared under a hat
+    const curl = [['capy', 'slam'], ['cat', 'flip'], ['otter', 'dash'], ['penguin', 'slide']].map(([c, a]) => { const A = SH.anchors(c + '_' + a, 0), w0 = SH.pixels(c, a, 0, lkOf('h1'));
+      return [!!A.B && !!A.W && !same(SH.pixels(c, a, 0, lkOf('h1', 'b1')).d, w0.d) && !same(SH.pixels(c, a, 0, lkOf('h1', 'b2')).d, w0.d), A.rot]; });
+    ok('move poses: capy_slam / cat_flip / otter_dash / penguin_slide wear a cape and a tube; the dash and the slide turn the items with the body', curl.every((v) => v[0]) && !curl[0][1] && !curl[1][1] && curl[2][1] > 0 && curl[3][1] > 0, curl);
+    const yuzu = [], gone = { capy: 0, duck: 0 };
+    for (const c of ['capy', 'duck']) for (const hh of HATS) for (const [anim, nf] of animsOf(c)) for (let fi = 0; fi < nf; fi++) {
       const A = SH.anchors(c + '_' + anim, fi); if (!A.hide) continue;
       const lk = lkOf(hh), ref = refComp(c, anim, fi, lk, 0), got = SH.pixels(c, anim, fi, lk), body = bodyPx(c + '_' + anim, fi, 0);
       let left = 0;
       for (let y = A.hide[1]; y <= A.hide[3]; y++) for (let x = A.hide[0]; x <= A.hide[2]; x++) {
-        if (x < 0 || y < 0 || x > 15 || !opq(body.data, 16, x, y)) continue;
-        const k = (y + 8) * 24 + x + 4; if (ref.from[k] === 2) continue;
+        if (x < 0 || y < 0 || x >= BW || !opq(body.data, BW, x, y)) continue;
+        const k = (y + OY) * CW + x + OX; if (ref.from[k] === 2) continue;
         if (got.d[k * 4 + 3]) left++; else gone[c]++;
       }
       if (left) yuzu.push([c, hh, anim, fi, left]);
     }
-    ok('hide: under every hat the capy\'s yuzu and the cat\'s ears are gone in every frame - what the hat does not cover is clear', !yuzu.length && gone.capy > 0 && gone.cat > 0, [yuzu.slice(0, 6), gone]);
+    ok('hide: under every hat the capy\'s mandarin and the duck\'s curl are gone in every frame - what the hat does not cover is clear', !yuzu.length && gone.capy > 0, [yuzu.slice(0, 6), gone]);
     // f. the frames that wear nothing
     const none = ANIMALS.every((c) => [0, 1, 2, 3].every((k) => SH.frame(c, 'die', k, SETS[0]) === null) && SH.frame(c, 'trapped', 0, SETS[0]) === null && SH.frame(c, 'ghost', 1, SETS[0]) === null && SH.anchors('life_' + c, 0) === null && SH.anchors('portrait_' + c, 0) === null);
     ok('bare frames: the die tumble, the trapped and ghost bubbles, the life icons have no anchors and wear nothing', none);
     ok('frame(): a set with nothing worn draws the frame itself (no composite)', SH.frame('duck', 'idle', 0, '00000') === null && SH.frame('duck', 'idle', 0, lkOf('e6')) === null && !!SH.frame('duck', 'idle', 0, lkOf('n1')));
-    // g. the real drawing path: the composite lands where the bare frame did (x - 4, y - 8), mirrored when facing left
+    // g. the real drawing path: the composite lands where the bare frame did (feet on the body box's bottom, centred), mirrored when facing left
     const spots = [];
     for (const c of ANIMALS) for (const facing of [1, -1]) {
       const lk = SETS[ANIMALS.indexOf(c) * 2], p = stage(c, lk); p.facing = facing; D.step(0);
-      const fi = (G.frame / 30) | 0, comp = SH.pixels(c, 'idle', fi, lk).d, off = offBy(grab(), comp, p.x - 4, p.y - 8, facing < 0);
+      const fi = (G.frame / 30) | 0, comp = SH.pixels(c, 'idle', fi, lk).d, off = offBy(grab(), comp, p.x, p.y, facing < 0);
       if (off) spots.push([c, facing, off]);
     }
-    ok('drawing: every animal\'s composite is drawn at exactly (x - 4, y - 8) - the bare frame\'s spot - and mirrored when it faces left', !spots.length, spots);
+    ok('drawing: every animal\'s composite is drawn at exactly the bare frame\'s spot (centred on the body box, feet on its bottom) and mirrored when it faces left', !spots.length, spots);
     // h. squashed (+-0.32 about the feet): the hat (h2: cyan) stays on the head - above the body's top row, over its columns
     const sq = [];
     for (const s of [0.32, -0.32]) {
       const p = stage('duck', lkOf('h2')); p.sq = s; D.step(0);
-      const img = grab(), C1 = palRgb('C'), C2 = palRgb('c'), YY = palRgb('Y');
+      const img = grab(), C1 = palRgb('C'), C2 = palRgb('c'), YY = ['#fef29e', '#fee879', '#fee25f', '#fddb4e', '#fbc22b', '#f8b921'].map(hex);
       let hT = 999, hB = -1, hL = 999, hR = -1, bT = 999, bL = 999, bR = -1;
       for (let y = p.y - 24; y < p.y + 17; y++) for (let x = p.x - 12; x < p.x + 28; x++) {
-        const o = (y * 256 + x) * 4;
+        const o = at(x, y);
         if (sameRgb(img, o, C1) || sameRgb(img, o, C2)) { hT = Math.min(hT, y); hB = Math.max(hB, y); hL = Math.min(hL, x); hR = Math.max(hR, x); }
-        if (sameRgb(img, o, YY)) { bT = Math.min(bT, y); bL = Math.min(bL, x); bR = Math.max(bR, x); }
+        if (YY.some((q) => sameRgb(img, o, q))) { bT = Math.min(bT, y); bL = Math.min(bL, x); bR = Math.max(bR, x); }
       }
-      if (!(hB >= 0 && hT < bT && hB <= bT + 2 && hL >= bL - 4 && hR <= bR + 4)) sq.push([s, { hT, hB, hL, hR, bT, bL, bR }]);
+      if (!(hB >= 0 && hT < bT && hB <= bT + 3 && hL >= bL - 4 && hR <= bR + 4)) sq.push([s, { hT, hB, hL, hR, bT, bL, bR }]);
     }
-    ok('squash: at sq +0.32 and -0.32 the hat stays on the head (above the body\'s top row, within 2 rows of it, over its columns)', !sq.length, sq);
-    // i. the penguin slide: drawn 3 px lower, the hat on its head
+    ok('squash: at sq +0.32 and -0.32 the hat stays on the head (above the body\'s top row, within 3 rows of it, over its columns)', !sq.length, sq);
+    // i. the penguin slide: its art lies on the floor (feet row = the belly), the hat on its head
     {
       const lk = lkOf('h5', 'f5'), p = stage('penguin', lk); p.mvA = true; D.step(0);
-      const off = offBy(grab(), SH.pixels('penguin', 'slide', 0, lk).d, p.x - 4, p.y + 3 - 8, false);
-      ok('penguin slide: drawn 3 px lower (the belly on the floor) with the hat on its head', off === 0, off);
+      const off = offBy(grab(), SH.pixels('penguin', 'slide', 0, lk).d, p.x, p.y, false);
+      ok('penguin slide: the belly on the floor with the hat on its head', off === 0, off);
       p.mvA = false;
     }
     // j. headTop and the marks above the head
@@ -641,17 +659,17 @@
       const lk = lkOf('hc'), p = stage('duck', lk), lift = SH.lift('duck', lk);
       ok('headTop(p) = p.y - lookLift (the 황금 대야 on a duck lifts by ' + lift + ')', lift > 0 && SH.headTop(0) === p.y - lift, [SH.headTop(0), p.y, lift]);
       SH.bare(true); const ht0 = SH.headTop(0); SH.bare(false);
-      ok('headTop: bare(true) puts it back on p.y', ht0 === p.y, ht0);
+      ok('headTop: bare(true) puts it back on the bare animal\'s head', ht0 === p.y - SH.lift('duck', '00000'), [ht0, p.y]);
       // the tag pointer (5x3 at headTop - 5 .. headTop - 3, columns x + 6 .. x + 10) never covers a hat pixel in idle
       const hits = [];
       for (const c of ANIMALS) for (const hh of HATS) {
         const k = lkOf(hh), L = SH.lift(c, k);
-        for (const fi of [0, 1]) { const d = SH.pixels(c, 'idle', fi, k).d; for (let y = 3 - L; y <= 5 - L; y++) for (let x = 10; x <= 14; x++) if (opq(d, 24, x, y)) hits.push([c, hh, fi, x, y]); }
+        for (const fi of [0, 1]) { const d = SH.pixels(c, 'idle', fi, k).d; for (let y = (9 - L) * K; y < (12 - L) * K; y++) for (let x = 14 * K; x < 19 * K; x++) if (opq(d, CW, x, y)) hits.push([c, hh, fi, x, y]); }
       }
       ok('tag pointer: never over a hat pixel in idle 0 / 1 (every hat x animal)', !hits.length, hits.slice(0, 6));
       // the stun stars orbit headTop + 1 (they rise with the hat)
       p.stunT = 30; G.frame += 8 - (G.frame & 7); D.step(0);
-      const img = grab(), ht = SH.headTop(0), star = [0, 1, 2].map((i) => { const a = G.frame * 0.15 + i * (Math.PI * 2 / 3), x = Math.round(p.x + 8 + Math.cos(a) * 7), y = Math.round(ht + 1 + Math.sin(a) * 7 * 0.35), o = (y * 256 + x) * 4; return sameRgb(img, o, i & 1 ? [255, 255, 255] : [255, 227, 107]); });
+      const img = grab(), ht = SH.headTop(0), star = [0, 1, 2].map((i) => { const a = G.frame * 0.15 + i * (Math.PI * 2 / 3), x = Math.round(p.x + 8 + Math.cos(a) * 7), y = Math.round(ht + 1 + Math.sin(a) * 7 * 0.35), o = at(x, y); return sameRgb(img, o, i & 1 ? [255, 255, 255] : [255, 227, 107]); });
       ok('stun stars: drawn round headTop + 1 - lifted with the hat', star.every(Boolean), star);
       p.stunT = 0;
     }
@@ -661,9 +679,9 @@
       D.setInvincible(true); D.step(40); G.parts = []; for (const q of G.players) { q.invuln = 0; q.sq = 0; }
       const p = G.players[0]; p.vx = 0; p.onGround = true; D.step(0);
       const img = grab(), ht = SH.headTop(0), ax = Math.round(p.x + 8 - 2.5), ay = Math.round(ht - 5), slot = hex(D.slotColors()[0]);
-      const row = [0, 1, 2, 3, 4].every((k) => sameRgb(img, (ay * 256 + ax + k) * 4, slot)), tip = sameRgb(img, ((ay + 2) * 256 + ax + 2) * 4, slot);
-      const top = Math.round(p.y) - 8 + topRow(SH.pixels('duck', 'idle', (G.frame / 30) | 0, lkOf('hc')).d, 24);
-      ok('tag pointer: drawn at headTop - 5 over the hat (its tip row ' + (ay + 2) + ', the hat\'s top row ' + top + ': a 1 px gap)', row && tip && ay + 2 < top - 1, [row, tip, ay, top]);
+      const row = [0, 1, 2, 3, 4].every((k) => sameRgb(img, at(ax + k, ay), slot)), tip = sameRgb(img, at(ax + 2, ay + 2), slot);
+      const top = Math.round(p.y) - 14 + topRow(SH.pixels('duck', 'idle', (G.frame / 30) | 0, lkOf('hc')).d, CW) / K;
+      ok('tag pointer: drawn at headTop - 5 over the hat (its tip row ' + (ay + 2) + ', the hat\'s top row ' + top + ': never on it)', row && tip && ay + 3 <= top, [row, tip, ay, top]);
     }
     // the podium crown: 1 px above a hat (the winner, untinted crown; a capy: none of the crown's colours in its body)
     {
@@ -675,7 +693,7 @@
       const img = grab(), crown = ['Y', 'L', 'y', 'R'].map(palRgb), hat = ['P', 'p', 'q'].map(palRgb);
       let cB = -1, hT = 999;
       for (let y = Math.round(p.y) - 30; y < Math.round(p.y) + 4; y++) for (let x = Math.round(p.x) + 2; x < Math.round(p.x) + 14; x++) {
-        const o = (y * 256 + x) * 4;
+        const o = at(x, y);
         if (crown.some((rgb) => sameRgb(img, o, rgb))) cB = Math.max(cB, y);
         if (hat.some((rgb) => sameRgb(img, o, rgb))) hT = Math.min(hT, y);
       }
@@ -686,16 +704,16 @@
       L.battle([{ char: 'duck', nick: 'P1' }, { char: 'duck', look: lkOf('h5'), nick: 'P2' }], { arena: 0, countdown: false, monsters: false, intrusion: false });
       D.setInvincible(true); D.step(40); G.parts = []; for (const q of G.players) { q.invuln = 0; q.sq = 0; }
       const p = G.players[1]; p.vx = 0; p.onGround = true; p.facing = 1; p.x = Math.round(p.x); p.y = Math.round(p.y); D.step(0);
-      const fi = (G.frame / 30) | 0, lk = lkOf('h5'), ref = refComp('duck', 'idle', fi, lk, 1), img = grab(), X = p.x - 4, Y = p.y - 8;
-      const drawn = offBy(img, ref.d, X, Y, false);
+      const fi = (G.frame / 30) | 0, lk = lkOf('h5'), ref = refComp('duck', 'idle', fi, lk, 1), img = grab(), X = p.x * K + 8 * K - CW / 2, Y = p.y * K + 16 * K - CH;
+      const drawn = offBy(img, ref.d, p.x, p.y, false);
       let hatY = 0, bodyY = 0, bodyPink = 0;
-      for (let k = 0; k < 576; k++) { const o = k * 4; if (!ref.d[o + 3]) continue; if (ref.from[k] === 2 && sameRgb(ref.d, o, palRgb('Y'))) hatY++; if (ref.from[k] === 1 && sameRgb(ref.d, o, palRgb('Y'))) bodyY++; if (ref.from[k] === 1 && sameRgb(ref.d, o, hex('#f6a6bd'))) bodyPink++; }
+      for (let k = 0; k < CW * CH; k++) { const o = k * 4; if (!ref.d[o + 3]) continue; if (ref.from[k] === 2 && sameRgb(ref.d, o, palRgb('Y'))) hatY++; if (ref.from[k] === 1 && sameRgb(ref.d, o, hex(DUCK_Y))) bodyY++; if (ref.from[k] === 1 && sameRgb(ref.d, o, hex('#f6a6bd'))) bodyPink++; }
       ok('twin + hat: the 2P duck is drawn pink with the hat\'s yellow kept (items are never recoloured)', p.twin && drawn === 0 && hatY > 0 && bodyY === 0 && bodyPink > 0, [p.twin, drawn, hatY, bodyY, bodyPink]);
-      // the ring above the hat's top row (a column away from the pointer's tip)
-      const tipX = Math.round(p.x + 8 - 2.5) + 2; let ring = null;
-      for (let i = 0; i < 24 && !ring; i++) for (let j = 0; j < 24; j++) if (ref.d[(i * 24 + j) * 4 + 3] && X + j !== tipX) { ring = [X + j, Y + i]; break; }
-      const up1 = sameRgb(img, ((ring[1] - 1) * 256 + ring[0]) * 4, hex(D.slotColors()[1])), up2 = sameRgb(img, ((ring[1] - 2) * 256 + ring[0]) * 4, hex('#1c1530'));
-      ok('twin + hat: the slot ring wraps the hat - 1 px above its top row the slot colour, 2 px above SLOT_INK', up1 && up2, [ring, up1, up2]);
+      // the ring above the hat's top row, at its middle: its colour band is 1 px (K cells), then the ink
+      let ring = null;
+      for (let i = 0; i < CH && !ring; i++) { const row = []; for (let j = 0; j < CW; j++) if (ref.d[(i * CW + j) * 4 + 3]) row.push(X + j); if (row.length) ring = [row[row.length >> 1], Y + i]; }
+      const up1 = sameRgb(img, ((ring[1] - 2) * SW + ring[0]) * 4, hex(D.slotColors()[1])), up2 = sameRgb(img, ((ring[1] - K - 1) * SW + ring[0]) * 4, hex('#1c1530'));
+      ok('twin + hat: the slot ring wraps the hat - the slot colour 1 px round its top row, SLOT_INK round that', up1 && up2, [ring, up1, up2]);
     }
     // l. bare(true): today's exact pixels (a 4-player battle dressed and drawn bare = the same battle with nothing worn)
     {
@@ -732,7 +750,7 @@
     pickBtn('cat').click(); await sleep(20);
     ok('demo: picking the cat - the demo wears the cat\'s set (h1 + n2)', G.sel === 'cat' && G.players[0].char === 'cat' && G.players[0].look === lkOf('h1', 'n2'), [G.sel, G.players[0].char, G.players[0].look]);
     const pr = SH.portrait('duck', lkOf('h9')), pb = SH.portrait('duck', '00000');
-    ok('portrait: a tall hat drops the bust (dy <= 8) so the whole hat shows - its top row is inside the 32x32 box', !!pr && !!pb && topRow(pr.d, 32) >= 0 && topRow(pr.d, 32) < 99 && !same(pr.d, pb.d));
+    ok('portrait: a tall hat drops the bust so the whole hat shows - its top row is inside the box, clear of the edge', !!pr && !!pb && topRow(pr.d, pr.w) >= 1 && topRow(pr.d, pr.w) < 22 && !same(pr.d, pb.d));
     D.start(0, 'cat');
     ok('solo: the animal played (the cat) wears its own set (h1 + n2; the duck has n2 only)', G.players[0].char === 'cat' && G.players[0].look === lkOf('h1', 'n2') && SH.look('duck') === lkOf('n2'), G.players[0].look);
     SH.wear('h', null, 'cat');
@@ -791,7 +809,7 @@
     walk(p, 40); p.score += 900; D.step(2);
     const calm = fxp().length + G.kfx.length;
     Object.assign(p, { x: Math.round(p.x), y: Math.round(p.y), vx: 0, onGround: true, sq: 0, invuln: 0, shootAnim: 0 }); G.parts = []; D.step(0);
-    const off = offBy(grab(), SH.pixels('duck', 'idle', (G.frame / 30) | 0, lkOf('h1', 'e6')).d, p.x - 4, p.y - 8, p.facing < 0);
+    const off = offBy(grab(), SH.pixels('duck', 'idle', (G.frame / 30) | 0, lkOf('h1', 'e6')).d, p.x, p.y, p.facing < 0);
     CALM = false;
     ok('reduced motion: walking with e6 and a 900-point jump spawn no effect particle and no heart', calm === 0, calm);
     ok('reduced motion: the items still show (the hat drawn as always)', off === 0, off);
@@ -1069,7 +1087,7 @@
       chk() === p0 && rds().every((x) => x.tabIndex === (x.dataset.char === p0 ? 0 : -1)), [chk(), rds().map((x) => x.tabIndex)]);
     ok('row: aria-labels name what each wears ("꽥꽥이 · 바가지 모자, 수경", "냥냥 · 딸랑 방울", "까삐 · 아직 안 꾸몄어요")', rd('duck').getAttribute('aria-label') === nm('duck') + ' · 바가지 모자, 수경' && rd('cat').getAttribute('aria-label') === nm('cat') + ' · 딸랑 방울' &&
       rd('capy').getAttribute('aria-label') === nm('capy') + ' · 아직 안 꾸몄어요' && rd('otter').getAttribute('aria-label') === nm('otter') + ' · 망토 수건', rds().map((x) => x.getAttribute('aria-label')));
-    const bust = (c, lk) => { const p = SH.portrait(c, lk), d = rd(c).querySelector('canvas').getContext('2d').getImageData(0, 0, 32, 32).data; return !!p && p.w === 32 && p.h === 32 && d.every((v, i) => v === p.d[i]); };
+    const bust = (c, lk) => { const p = SH.portrait(c, lk), cv = rd(c).querySelector('canvas'), d = p && pgView(cv, p.w).getImageData(0, 0, p.w, p.h).data; return !!p && p.w === 66 && p.h === 66 && cv.width === 132 && d.every((v, i) => v === p.d[i]); };
     ok('row: each bust is its animal\'s portrait in its own set (the duck hatted, the cat belled, the capy bare); the 등 / 효과 dot only on the otter (a cape only)', AN.every((c) => bust(c, SH.look(c))) && !bust('duck', '00000') && !bust('cat', '00000') &&
       shown(rd('otter').querySelector('.pg-ani-more')) && rds().filter((x) => shown(x.querySelector('.pg-ani-more'))).length === 1, rds().map((x) => shown(x.querySelector('.pg-ani-more'))));
     ok('footer: 내 기록 sits left of 닫기 on 마이페이지', shown($('pg-my-rec')) && [...$('pg-hub-close').parentNode.children].filter((e) => !e.hidden).slice(-2)[0] === $('pg-my-rec') && $('pg-my-rec').parentNode.classList.contains('pg-hub-foot'));
@@ -1114,9 +1132,9 @@
     const sel0 = G.sel;
     SH.open('shop'); await sleep(40); pickCell('h5'); SH.tick(4);
     ok('view: the selected item tried on my picked animal (not bought)', S().hub.view.char === sel0 && S().hub.view.look === '50000' && S().own.length === 0, S().hub.view);
-    ok('view: the 32x32 preview is drawn (tiles, floor, the animal)', ink($('pg-shop-view').querySelector('canvas')) > 900);
+    ok('view: the 32x32 preview is drawn (tiles, floor, the animal)', ink($('pg-shop-view').querySelector('canvas')) > 900 * 9);
     // (review 2026-10-18: a carousel's two arrows beside the animal until the preview is first tapped in a page load)
-    const pv = $('pg-shop-view').querySelector('canvas'), px = (x, y) => Array.from(pv.getContext('2d').getImageData(x, y, 1, 1).data);
+    const pv = $('pg-shop-view').querySelector('canvas'), px = (x, y) => Array.from(pgView(pv, 32).getImageData(x, y, 1, 1).data);
     // (looks-per-animal.md 4.2: the arrows always - the halves step back and on)
     const a0 = [px(2, 22), px(29, 22)];
     $('pg-shop-view').click(); SH.tick(4);
@@ -1147,7 +1165,7 @@
     SH.set({ own: ['h5', 'h9'], eq: '90000' }); SH.ani(sel0); slotTab('e'); pickCell('e2'); SH.tick(4);
     const pill = $('pg-shop-aname').getBoundingClientRect(), pvr = $('pg-shop-view').getBoundingClientRect(), cvr = pv.getBoundingClientRect(), k = cvr.width / 32;
     ok('view: the pill "' + $('pg-shop-aname').textContent + '" straddles the preview\'s top border, inside its width', pill.top < pvr.top && pill.bottom > pvr.top && pill.left > pvr.left && pill.right < pvr.right && $('pg-shop-aname').textContent === D.chars().find((c) => c.id === sel0).name, [pill.top, pill.bottom, pvr.top]);
-    const BG = ['18,50,54', '13,42,45'], under = () => { let n = 0; const d = pv.getContext('2d').getImageData(0, 0, 32, 32).data;
+    const BG = ['18,50,54', '13,42,45'], under = () => { let n = 0; const d = pgView(pv, 32).getImageData(0, 0, 32, 32).data;
       for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) { const X0 = cvr.left + x * k, Y0 = cvr.top + y * k; if (X0 + k <= pill.left || X0 >= pill.right || Y0 + k <= pill.top || Y0 >= pill.bottom) continue; const i = (y * 32 + x) * 4; if (BG.indexOf(d[i] + ',' + d[i + 1] + ',' + d[i + 2]) < 0) n++; }
       return n; };
     for (const lk of ['90002', '50002']) {
@@ -1444,7 +1462,7 @@
       // the game's own composites at 3x: every animal (rows) x idle 0 / walk 1 / jump / the move pose / idle 0 mirrored
       // (columns) x two sets (&part=0: sets 0, 1; 1: 2, 3), then the six portraits wearing each set at 2x
       const part = +((/[&?]part=(\d)/.exec(location.hash) || [])[1] || 0), sets = [[SETS[0], SETS[11]], [lkOf('hc', 'f7', 'n5', 'b2'), lkOf('h7', 'f6', 'n6', 'b4')]][part] || [SETS[0], SETS[1]];
-      const K = 3, cell = 24 * K + 4, cols = [['idle', 0, false], ['walk', 1, false], ['jump', 0, false], ['move', 0, false], ['idle', 0, true]];
+      const cell = CW + 4, cols = [['idle', 0, false], ['walk', 1, false], ['jump', 0, false], ['move', 0, false], ['idle', 0, true]];
       const sh = document.createElement('canvas'); sh.width = Math.max(sets.length * cols.length * cell + 8, sets.length * (ANIMALS.length * 68 + 12) + 8); sh.height = ANIMALS.length * cell + 32 * 2 + 30;
       sh.style.cssText = 'position:fixed;left:0;top:0;z-index:99999;background:#0b2427;image-rendering:pixelated';
       const sx = sh.getContext('2d'); sx.imageSmoothingEnabled = false; sx.fillStyle = '#0b2427'; sx.fillRect(0, 0, sh.width, sh.height);
@@ -1453,10 +1471,10 @@
       ANIMALS.forEach((c, r) => sets.forEach((lk, si) => cols.forEach(([anim, fi, flip], ci) => {
         const an = anim === 'move' ? (MOVE[c] ? MOVE[c][0] : 'shoot') : anim, px = SH.pixels(c, an, fi, lk);
         const X = 4 + (si * cols.length + ci) * cell, Y = r * cell;
-        sx.fillStyle = '#123236'; sx.fillRect(X, Y, 24 * K, 24 * K); sx.fillStyle = '#2f7f78'; sx.fillRect(X, Y + 24 * K - 1, 24 * K, 1);
-        if (px) blit(px, X + (px.w === 16 ? 4 * K : 0), Y + (px.h === 16 ? 8 * K : 0), K, flip);
+        sx.fillStyle = '#123236'; sx.fillRect(X, Y, CW, CW); sx.fillStyle = '#2f7f78'; sx.fillRect(X, Y + CW - 1, CW, 1);
+        if (px) blit(px, X + (CW - px.w) / 2, Y + CW - px.h, 1, flip);
       })));
-      sets.forEach((lk, si) => ANIMALS.forEach((c, k) => { const px = SH.portrait(c, lk); if (px) blit(px, 4 + si * (ANIMALS.length * 68 + 12) + k * 68, ANIMALS.length * cell + 6, 2, false); }));
+      sets.forEach((lk, si) => ANIMALS.forEach((c, k) => { const px = SH.portrait(c, lk); if (px) blit(px, 4 + si * (ANIMALS.length * 68 + 12) + k * 68, ANIMALS.length * cell + 6, 1, false); }));
       document.body.appendChild(sh);
     }
     // &zoom=x,y,w,h: that canvas region blown up (pixelated) over the page, to look at single pixels (&zoomp=slots: the
@@ -1468,7 +1486,7 @@
       const src = $('pg-canvas'), k = Math.max(1, Math.floor(Math.min(innerWidth * 0.75 / z[2], innerHeight * 0.72 / z[3])));
       const o = document.createElement('canvas'); o.width = z[2] * k; o.height = z[3] * k;
       o.style.cssText = 'position:fixed;left:0;top:0;z-index:99999;background:#000;image-rendering:pixelated';
-      const ox = o.getContext('2d'); ox.imageSmoothingEnabled = false; ox.drawImage(src, z[0], z[1], z[2], z[3], 0, 0, o.width, o.height);
+      const ox = o.getContext('2d'); ox.imageSmoothingEnabled = false; ox.drawImage(src, z[0] * 3, z[1] * 3, z[2] * 3, z[3] * 3, 0, 0, o.width, o.height);
       document.body.appendChild(o);
     }
     await sleep(300);

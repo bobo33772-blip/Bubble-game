@@ -57,7 +57,7 @@
     function snap(label, gx, gy, w, h) {
       const c = document.createElement('canvas'); c.width = w * Z; c.height = h * Z;
       const x = c.getContext('2d'); x.imageSmoothingEnabled = false;
-      x.drawImage(cv, Math.round(gx), Math.round(gy), w, h, 0, 0, w * Z, h * Z);
+      x.drawImage(cv, Math.round(gx) * 3, Math.round(gy) * 3, w * 3, h * 3, 0, 0, w * Z, h * Z);
       cells.push({ label, c });
     }
     function showSheet(title, maxW) {
@@ -158,7 +158,7 @@
         // (the room's shimmer runs on G.frame and the steam wisps drift on from earlier games - neither is reset by a new
         // game: redraw at one fixed frame number without them)
         G.frame = 4321; G.banner = null; G.bannerQ = []; G.words = []; G.wisps = []; D.step(0);
-        const x = cv.getContext('2d').getImageData(Math.round(b.x) - 6, Math.round(b.y) - 6, 28, 28).data;
+        const x = pgView(cv).getImageData(Math.round(b.x) - 6, Math.round(b.y) - 6, 28, 28).data;
         let h = 0; for (let i = 0; i < x.length; i++) h = (Math.imul(h, 31) + x[i]) | 0;
         hashes.push(h); ok('perks off: ' + c + ' sets no move bit', !p.mvA && !p.mvB);
       }

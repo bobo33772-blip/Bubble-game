@@ -44,7 +44,7 @@
   function party(chars, opts, seed) { D.seed(seed === undefined ? 7 : seed); D.local.party(chars, opts); }
   function longNicks() { return ['가나다라마바사아자차카타', '하늘바다구름별달해님', '뽀득뽀득거품왕자님아', '까삐까삐까삐까삐까삐'].map((nick, i) => ({ char: ['duck', 'capy', 'otter', 'frog'][i], nick })); }
   const CH4 = ['duck', 'cat', 'frog', 'otter'];
-  const cv = () => $('pg-canvas').getContext('2d');
+  const cv = () => pgView($('pg-canvas'));
   const px = (x, y, w, h) => Array.from(cv().getImageData(x, y, w, h).data);
 
   // ---------------------------------------------------------------- 1. the machinery v2 (3)
@@ -93,8 +93,8 @@
       until(() => ((G.frame >> 2) & 1) === ph, 8);
       dress(true);
       try {
-        P.ghost(1, false); step(0); const n0 = near(), m0 = self(), a0 = cv().globalAlpha;
-        P.ghost(1, true); step(0); const n1 = near(), m1 = self(), a1 = cv().globalAlpha;
+        P.ghost(1, false); step(0); const n0 = near(), m0 = self(), a0 = $('pg-canvas').getContext('2d').globalAlpha;
+        P.ghost(1, true); step(0); const n1 = near(), m1 = self(), a1 = $('pg-canvas').getContext('2d').globalAlpha;
         rows.push({ ph, same: same(n0, n1), a0, a1, seeThrough: !same(m0, m1) });
       } catch (e) { err = String(e && e.stack ? e.stack.split('\n').slice(0, 2).join(' | ') : e); }
       P.ghost(1, false); dress(false);

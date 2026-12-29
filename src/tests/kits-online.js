@@ -46,12 +46,12 @@
     const row = { label, cs: [] };
     for (const fr of F) {
       const c = document.createElement('canvas'); c.width = 384; c.height = 336;
-      const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(fr.cv, 0, 0, 256, 224, 0, 0, 384, 336);
+      const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(fr.cv, 0, 0, 384, 336);
       row.cs.push([['host duck', 'guest A capy', 'guest B penguin'][fr.i] + ' screen', c]);
     }
     shots.push(row);
   }
-  function grabOne(label, fr) { const row = { label, cs: [] }; const c = document.createElement('canvas'); c.width = 384; c.height = 336; const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(fr.cv, 0, 0, 256, 224, 0, 0, 384, 336); row.cs.push(['', c]); return row; }
+  function grabOne(label, fr) { const row = { label, cs: [] }; const c = document.createElement('canvas'); c.width = 384; c.height = 336; const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(fr.cv, 0, 0, 384, 336); row.cs.push(['', c]); return row; }
   function showSheet() {
     const box = document.createElement('div');
     box.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#0b1c1f;color:#e8f4f0;font:12px system-ui,sans-serif;padding:6px;overflow:hidden;display:flex;flex-wrap:wrap;gap:4px 8px;align-content:flex-start';

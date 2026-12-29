@@ -502,7 +502,7 @@
   // the canvas never), the tab switch, the ten cells' order, reduced motion
   const startShow = async (o, w, rng) => { const s = await openDraw(o); DR.sfxClear(); await draw2(w, rng, true); return s; };
   const toT = (t) => { for (let i = 0; i < 300 && st().anim && st().anim.t < t; i++) SH.tick(1); return st(); };
-  const vpx = () => $('pg-gacha-view').querySelector('canvas').getContext('2d').getImageData(0, 0, 32, 32).data;
+  const vpx = () => pgView($('pg-gacha-view').querySelector('canvas'), 32).getImageData(0, 0, 32, 32).data;
   const isBack = (d, x, y) => { const o = (y * 32 + x) * 4, c = d[o] + ',' + d[o + 1] + ',' + d[o + 2]; return c === '18,50,54' || c === '13,42,45'; };
   async function animTests() {
     if (!DR.art()) { ok('show: the machine / capsule art is there (GA2)', false); return; }
@@ -660,7 +660,7 @@
     CALM = true; G.parts = []; D.step(30); const c8 = ws().length; CALM = false;
     ok('e8: none under reduced motion', c8 === 0, c8);
     // visibility on the arenas: each wisp colour against what is behind it
-    const grab = () => $('pg-canvas').getContext('2d').getImageData(0, 0, 256, 224).data;
+    const grab = () => pgView($('pg-canvas')).getImageData(0, 0, 256, 224).data;
     for (let a = 0; a < 4; a++) {
       L.battle([{ char: 'cat', look: lkOf('e8') }, { char: 'duck' }], { arena: a, countdown: false, monsters: false, intrusion: false });
       D.setInvincible(true); D.step(70);

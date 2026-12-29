@@ -1,7 +1,7 @@
 // Checks of the 앱인토스 (Apps in Toss) build (design/toss.md 13, 15.1). No npm needed but for --dist / --ait (they read
 // what toss/'s `npm run build` made). Rules and the host allowlist: tools/toss-rules.js.
 // Usage: node bogeul/tools/check-toss.js [--static]      (run-all's 'check-toss'; after node build.js)
-//          C:/Temp/bogeul/toss/ is the Toss page + its five engine files exactly as `node build.js --toss` writes them
+//          C:/Temp/bogeul/toss/ is the Toss page + its engine files exactly as `node build.js --toss` writes them
 //          into toss/: the page's shape (one module entry, the Toss head - no CDN, service worker, manifest, Firebase,
 //          Google), pg/*.js = the deploy page's inline scripts (game.js without its <ait-cut> regions), every banned
 //          pattern absent; the artifact and the deploy have nothing of Toss; the test pages are there. Then build.js on a
@@ -11,7 +11,7 @@
 //          set, none (and a warning) with PG_RELAY_URL=none; never a TURN list, not even with turn.config.json
 //        node bogeul/tools/check-toss.js --dist <dir>   (inside `npm run build`, after vite build: toss/dist)
 //          every .html / .js / .css read as text, comments included: no banned pattern, every host allowlisted (+ the
-//          host of the page's own relay line), index.html at the top with one module script from ./assets, the five pg/
+//          host of the page's own relay line), index.html at the top with one module script from ./assets, the pg/
 //          files byte-equal to C:/Temp/bogeul/toss/pg/, the fonts (.woff2 + both families), no .map / sw.js / manifest,
 //          < 100 MB (a warning above 20 MB)
 //        node bogeul/tools/check-toss.js --ait <file>   (the last step of `npm run build`): the .ait exists, is newer
@@ -29,7 +29,7 @@ const ok = (name, cond, info) => { if (cond) passes++; else fails++; console.log
 const read = (f) => fs.readFileSync(f, 'utf8');
 const args = process.argv.slice(2);
 const argOf = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
-const ORDER = ['sprites.js', 'levels.js', 'scenes.js', 'audio.js', 'net.js', 'game.js'];
+const ORDER = ['sprites.js', 'animals.js', 'monsters.js', 'levels.js', 'fine.js', 'scenes.js', 'audio.js', 'net.js', 'game.js'];
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
 const MB = 1024 * 1024;
 // a page's relay line (build.js tossRelayTag): {url, space, host}; null: none; undefined: more than one, or malformed
@@ -116,7 +116,7 @@ if (args.includes('--dist')) {
     const a = path.join(D, 'pg', f), b = path.join(T, 'toss', 'pg', f);
     ok(`dist/pg/${f}: byte-equal to ${T}/toss/pg/${f}`, fs.existsSync(a) && fs.existsSync(b) && fs.readFileSync(a).equals(fs.readFileSync(b)));
   }
-  ok('dist/pg/: the five engine files and nothing else', fs.existsSync(path.join(D, 'pg')) && fs.readdirSync(path.join(D, 'pg')).sort().join() === ORDER.slice().sort().join(), fs.existsSync(path.join(D, 'pg')) ? fs.readdirSync(path.join(D, 'pg')) : null);
+  ok('dist/pg/: the engine files and nothing else', fs.existsSync(path.join(D, 'pg')) && fs.readdirSync(path.join(D, 'pg')).sort().join() === ORDER.slice().sort().join(), fs.existsSync(path.join(D, 'pg')) ? fs.readdirSync(path.join(D, 'pg')) : null);
   // the fonts: woff2 slices and both families in the CSS
   const css = files.filter((f) => /\.css$/i.test(f)).map(read).join('\n');
   ok('dist/assets: .woff2 font slices', files.some((f) => /assets[\\/][^\\/]+\.woff2$/i.test(f)), files.filter((f) => /woff/.test(f)).length);
@@ -194,7 +194,8 @@ if (args.includes('--dist')) {
     const vc = read(path.join(ROOT, 'toss', 'vite.config.js'));
     ok('toss/vite.config.js: base ./, devtools only for serve, no source maps, nothing inlined', /base: '\.\/'/.test(vc) && /command === 'serve' \? \[devtools\.vite\(\)\] : \[\]/.test(vc) && /sourcemap: false/.test(vc) && /assetsInlineLimit: 0/.test(vc));
     const mj = read(path.join(ROOT, 'toss', 'src', 'main.js'));
-    ok('toss/src/main.js: the SDK, PeerJS, the two fonts, src/ait.js; window.Peer; boot with the five pg/ files', /from '@apps-in-toss\/web-framework'/.test(mj) && /from 'peerjs'/.test(mj) && /@fontsource\/black-han-sans\/400\.css/.test(mj) && /@fontsource\/gowun-dodum\/400\.css/.test(mj) && /import '\.\.\/\.\.\/src\/ait\.js'/.test(mj) && /window\.Peer = Peer/.test(mj) && /PG\.Ait\.boot\(SDK, \{ scripts: \['pg\/sprites\.js', 'pg\/levels\.js', 'pg\/audio\.js', 'pg\/net\.js', 'pg\/game\.js'\] \}\)/.test(mj));
+    ok('toss/src/main.js: the SDK, PeerJS, the two fonts, src/ait.js; window.Peer; boot with every engine file, in build.js\'s order', /from '@apps-in-toss\/web-framework'/.test(mj) && /from 'peerjs'/.test(mj) && /@fontsource\/black-han-sans\/400\.css/.test(mj) && /@fontsource\/gowun-dodum\/400\.css/.test(mj) && /import '\.\.\/\.\.\/src\/ait\.js'/.test(mj) && /window\.Peer = Peer/.test(mj) && mj.includes(`PG.Ait.boot(SDK, { scripts: [${ORDER.map((f) => `'${f.slice(0, -3)}'`).join(', ')}].map((f) => \`pg/\${f}.js\`) })`)
+      && read(path.join(ROOT, 'build.js')).includes(`const ORDER = [${ORDER.map((f) => `'${f}'`).join(', ')}];`));
   }
 }
 

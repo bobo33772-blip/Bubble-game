@@ -1,15 +1,16 @@
-// 뽀득뽀득 목욕탕 — the places behind the maps (design/bath-scenes.md): one scene per theme, and the solid tiles joined
-// to their neighbours. Everything is painted into pixel buffers (W x H), never per-pixel fillRect: a scene is painted once
-// and kept, a round start only copies it and paints its map's tiles on top.
-//   PG.SCENES[theme]          { name, paint(studio) -> frame(), tiles }
-//   PG.sceneBuf(theme)        the kept buffer of a scene (painted at the first call)
-//   PG.paintRound(theme, map) a fresh buffer: scene + tiles, ready for putImageData
+// 뽀득뽀득 목욕탕 — the places behind the maps (design/bath-scenes.md): one scene per theme. A scene is painted once, one
+// value a game pixel (surface, level, warmth), then cut into the animals' cells (fine.js, 3 a game pixel) and kept; a round
+// start only copies it and paints its map's platforms on top.
+//   PG.SCENES[theme]          { name, paint(studio) -> frame() }
+//   PG.sceneWork(theme)       a slice of the work of making a scene; true once it is finished
+//   PG.sceneBuf(theme)        the kept buffer of a scene, PG.FINE.W x PG.FINE.H (finished here if it is not yet)
+//   PG.paintRound(theme, map) a fresh buffer: scene + platforms + lamplight, ready for putImageData
 // Rules (tools/check-scenes.js): whole pixels, no thin bright ledge (only platforms have a bright top lip), no water that
 // could be taken for the map's own, everything well under the platforms' brightness.
 window.PG = window.PG || {};
 (function (PG) {
   'use strict';
-  const W = 256, H = 208, TS = 8, COLS = 32, ROWS = 26;
+  const W = 256, H = 208, AIR = 0.16;
 
   // '#rrggbb' -> 0xffbbggrr (little-endian RGBA bytes)
   const HEX = new Map();
@@ -136,21 +137,18 @@ window.PG = window.PG || {};
       });
     }
     function mirror() { for (let y = 0; y < H; y++) for (let x = 0; x < 16; x++) { const a = y * W + x, b = y * W + W - 1 - x; M[b] = M[a]; L[b] = L[a]; K[b] = K[a]; } }
-    // levels to colours: a checker row only where two steps meet. back = a picture that must stay behind the play: its light
-    // colours are held down, so a platform, an animal or a bubble is always the brightest thing near it
-    function develop(back) {
-      const out = new Uint32Array(n), lum = (a, g, b) => 0.299 * a + 0.587 * g + 0.114 * b;
+    // levels to colours, cell by cell. The place behind the play stays behind it: its light colours are held down, and all of
+    // it steps back a little toward air, the scene's own dark - so a platform, an animal or a bubble is always the
+    // brightest and the sharpest thing near it. The frame round the map keeps its colours
+    function develop(air) {
+      const lum = (a, g, b) => 0.299 * a + 0.587 * g + 0.114 * b, haze = rgb('#' + air);
       const hold = (v) => {   // (darker the painter's way: yellow falls toward orange, white toward blue)
-        const a = v & 255, g = (v >>> 8) & 255, b = (v >>> 16) & 255, l = lum(a, g, b); if (!back || l <= 98) return v;
-        const to = 98 + (l - 98) * 0.6, q = to / l, w = Math.max(0, Math.min(1, (a - b) / 90)), A = a * Math.pow(q, 1.1 - 0.5 * w), G = g * Math.pow(q, 1.05), B = b * Math.pow(q, 0.6 + 0.75 * w), z = to / lum(A, G, B);
-        return ((255 << 24) | (Math.min(255, Math.round(B * z)) << 16) | (Math.min(255, Math.round(G * z)) << 8) | Math.min(255, Math.round(A * z))) >>> 0;
+        const a = v & 255, g = (v >>> 8) & 255, b = (v >>> 16) & 255, l = lum(a, g, b); if (l <= 98) return mix(v, haze, AIR);
+        const to = 98 + (l - 98) * 0.5, q = to / l, w = Math.max(0, Math.min(1, (a - b) / 90)), A = a * Math.pow(q, 1.1 - 0.5 * w), G = g * Math.pow(q, 1.05), B = b * Math.pow(q, 0.6 + 0.75 * w), z = to / lum(A, G, B);
+        return mix(((255 << 24) | (Math.min(255, Math.round(B * z)) << 16) | (Math.min(255, Math.round(G * z)) << 8) | Math.min(255, Math.round(A * z))) >>> 0, haze, AIR);
       };
-      const rows = ramps.map((c) => c.map(hold)), mids = twins.map((t) => t && t.map((c) => c.map(hold)));
-      for (let k = 0; k < n; k++) {
-        const odd = ((k & 255) + (k >> 8)) & 1, w = K[k] + (odd ? 0.05 : 0), t = mids[M[k]], c = !t || w < 0.24 ? rows[M[k]] : w < 0.62 ? t[0] : t[1], v = L[k], i = Math.floor(v), f = v - i;
-        const q = f > 0.55 || (f > 0.46 && odd) ? i + 1 : i; out[k] = c[q < 0 ? 0 : q >= c.length ? c.length - 1 : q];
-      }
-      return out;
+      const wall = { rows: ramps.map((c) => c.map(hold)), mids: twins.map((t) => t && t.map((c) => c.map(hold))), lit }, side = { rows: ramps, mids: twins, lit };
+      return PG.FINE.develop({ M, L, K }, wall, side);
     }
     return { R, ramp, glow, clip, p, each, r, add, light, shaft, art, line, noise, hv, tiles, boards, cyl, ball, rock, stones, peak, cloud, fir, mirror, develop, M, L, K };
   }
@@ -178,9 +176,9 @@ window.PG = window.PG || {};
     for (const x of [27, 223]) { r(x - 1, 20, 7, 40, INK, 0); s.cyl(x, 20, 5, 40, ST, 0.8, 4); r(x - 2, 38, 9, 5, INK, 0); s.cyl(x - 1, 39, 7, 3, ST, 1.4, 4.6); s.ball(x + 2, 52, 8, INK, 0, 0); each(x - 5, 45, 15, 15, (k, X, y) => { const d = Math.sqrt((X - x - 2) ** 2 + (y - 52) ** 2), a = Math.atan2(y - 52, X - x - 2); if (d < 7.3 && (d > 4.8 || d < 1.9 || Math.abs(Math.sin(a * 1.5)) < 0.32)) { s.M[k] = RUB; s.L[k] = 2.4 - (X - x - 2) * 0.12 - (y - 52) * 0.17 + (d < 1.9 ? 1 : 0); } }); }
     // ---- the line of scrub mitts
     const sag = (x) => 78 + 5 * (1 - ((x - 128) / 112) ** 2); for (let x = 16; x < 240; x++) p(x, sag(x), INK, 1);
-    const mitt = ['.kkkkkkkkkk.', 'kLWWWWWWWWdk', 'kWWWWWWWWWdk', 'kkkkkkkkkkkk', 'kLhhhhhhhhdk', 'kLhmhmhmhmdk', 'kLhhhhhhhhdk', 'kLmhmhmhmhdk', 'kLhhhhhhhhdk', 'kLhmhmhmhmdk', 'kLhhhhhhhhdk', 'kLmhmhmhmhdk', 'khhhhhhhhddk', '.kdddddddkk.', '..kkkkkkkk..'];
+    const mitt = ['.kkkkkkkkkk.', 'kLWWWWWWWWdk', 'kWWWWWWWWWdk', 'kkkkkkkkkkkk', 'kLhhhhhhhhdk', 'kLhmhhhmhhdk', 'kLhhhhhhhhdk', 'kLhhhmhhhmdk', 'kLhhhhhhhhdk', 'kLhmhhhmhhdk', 'kLhhhhhhhhdk', 'kLhhhmhhhmdk', 'khhhhhhhhddk', '.kdddddddkk.', '..kkkkkkkk..'];
     [[22, 0], [42, 1], [80, 2], [164, 0], [202, 3], [222, 1]].forEach(([x, m], i) => {
-      const y = Math.round(sag(x + 6)), c = MIT[m]; art(x, y + (i % 3 === 1 ? 1 : 0), mitt, { k: [INK, 0], W: [CLOTH, 2.4], L: [c, 3.3], h: [c, 2.4], m: [c, 1.8], d: [c, 1.2] }, i & 1);
+      const y = Math.round(sag(x + 6)), c = MIT[m]; art(x, y + (i % 3 === 1 ? 1 : 0), mitt, { k: [INK, 0], W: [CLOTH, 2.4], L: [c, 3.3], h: [c, 2.4], m: [c, 1.3], d: [c, 1.2] }, i & 1);
       r(x + 2, y - 3, 2, 5, GOLD, 2.6); r(x + 8, y - 3, 2, 5, GOLD, 2.6); p(x + 3, y - 2, GOLD, 1); p(x + 9, y - 2, GOLD, 1);
     });
     // ---- the lit sign: 세신
@@ -507,61 +505,31 @@ window.PG = window.PG || {};
     };
   }
 
-  // ------------------------------------------------------------------ the solid tiles
-  // Platforms are drawn by hand, 16 px a repeat: top = a cell you can stand on (row 0 is the bright lip), fill = one with a
-  // solid cell above. J = a joint, drawn on every other repeat. The frame round the map comes from the scene's own picture.
-  const TILES = [
-    { pal: { W: '#f8fff4', L: '#c6f2d8', M: '#8cd4b6', m: '#66b69e', S: '#468e88', D: '#2c5e6a' }, joint: 'S', edge: 'L', ink: '#0a1626',
-      top: ['WWWWWWWWWWWWWWWW', 'LLLLLLLmLLLLLLLm', 'LWWMMMMmLWWMMMMm', 'LWMMMMMmLWMMMMMm', 'LMMMMMmSLMMMMMmS', 'mmmmmmmSmmmmmmmS', 'SSSSSSSDSSSSSSSD', 'DDDDDDDDDDDDDDDD'],
-      fill: ['MMMMMMMSMMMMMMMS', 'MmmmmmmSMmmmmmmS', 'MmmmmmmSMmmmmmmS', 'MmmmmmmSMmmmmmmS', 'MmmmmmSDMmmmmmSD', 'SSSSSSSDSSSSSSSD', 'DDDDDDDDDDDDDDDD', 'DDDDDDDDDDDDDDDD'] },
-    { pal: { W: '#fff6f0', L: '#f8d2d0', M: '#e2a6b2', m: '#c47e9a', S: '#92567e', G: '#f4d084', g: '#b88048', D: '#5e3450' }, joint: 'S', edge: 'L', ink: '#170f2c',
-      top: ['WWWWWWWWWWWWWWWW', 'LLLLLLLLLLLLLLLJ', 'LLMMMMMMmMMMMMMJ', 'MMMMmmMMMmMMMMMJ', 'mmmmmmmmmmmmmmmJ', 'SSSSSSSSSSSSSSSS', 'GGGgGGGgGGGgGGGg', 'DDDDDDDDDDDDDDDD'],
-      fill: ['mmmmmmmmmmmmmmmJ', 'mmmmmmmmSmmmmmmJ', 'mmmSmmmmmSSmmmmJ', 'mmmmSmmmmmmmmmmJ', 'mmmmmmmmmmmmmmmJ', 'SSSSSSSSSSSSSSSJ', 'DDDDDDDDDDDDDDDD', 'DDDDDDDDDDDDDDDD'] },
-    { pal: { W: '#ffffff', L: '#e2eaff', s: '#aebce6', M: '#b8845c', m: '#94644e', S: '#6e4448', D: '#48283c', i: '#c8dcff' }, joint: 'D', edge: 'L', ink: '#100b24', ice: 1,
-      top: ['WWWWWWWWWWWWWWWW', 'WWWWWWWWWWWWWWWW', 'LLWWWLLLLLWWLLLL', 'ssLLLssMssLLssMs', 'MssLssMMMMssMMMJ', 'MMMssMMMmmMMMMMJ', 'mmmmmmmmmmmmmmmJ', 'SSSSSSSSSSSSSSSS'],
-      fill: ['mmmmmmmmmmmmmmmJ', 'mmSSSmmmmmmmmmmJ', 'SSSSSSSSSSSSSSSJ', 'DDDDDDDDDDDDDDDD', 'mmmmmmmJmmmmmmmm', 'mmmmmmmJmmSSSmmm', 'SSSSSSSJSSSSSSSS', 'DDDDDDDDDDDDDDDD'] },
-    { pal: { W: '#fff6cc', L: '#fadc94', M: '#e2b064', m: '#c48a4a', S: '#925a3c', D: '#5c3432' }, joint: 'S', edge: 'L', ink: '#170d20',
-      top: ['WWWWWWWWWWWWWWWW', 'LLLLLLLLLLLLLLLJ', 'MMMMLLLLMMMMMMMJ', 'MmmmmMMMMMMmmmMJ', 'MMMMMMMmmmMMMMMJ', 'mmmmmmmmmmmmmmmJ', 'SSSSSSSSSSSSSSSS', 'DDDDDDDDDDDDDDDD'],
-      fill: ['MMMMMMMMMMMMMMMJ', 'mmmmmmmmmmmmmmmJ', 'mmmSSSSmmmmmmmmJ', 'mmmmmmmmmmSSSmmJ', 'mmmmmmmmmmmmmmmJ', 'SSSSSSSSSSSSSSSJ', 'DDDDDDDDDDDDDDDD', 'DDDDDDDDDDDDDDDD'] },
-    { pal: { W: '#ffffff', L: '#e6eef8', M: '#c8d4ea', m: '#a4b2d4', S: '#7a86b4', D: '#4e5486' }, joint: 'S', edge: 'L', ink: '#0c1024',
-      top: ['WWWWWWWWWWWWWWWW', 'LLLLLLLLLLLLLLLJ', 'LLMMMMMMMmMMMMMJ', 'MMMMMmmMMMmMMMMJ', 'MMMMMMMmMMMMMMMJ', 'mmmmmmmmmmmmmmmJ', 'SSSSSSSSSSSSSSSS', 'DDDDDDDDDDDDDDDD'],
-      fill: ['MMMMMMMMMMMMMMMJ', 'mmmmmmmmmmmmmmmJ', 'mmmmSmmmmmmSmmmJ', 'mmmmmSSmmmmmSmmJ', 'mmmmmmmmmmmmmmmJ', 'SSSSSSSSSSSSSSSJ', 'DDDDDDDDDDDDDDDD', 'DDDDDDDDDDDDDDDD'] },
-  ];
-  const hash = (i, j) => (Math.imul(i + 7, 73856093) ^ Math.imul(j + 3, 19349663)) >>> 0;
-  function paintTiles(buf, frame, map, T) {
-    const at = (i, j) => i < 0 || i >= COLS || j < 0 || j >= ROWS || map[j][i] === '#', c = {}; for (const k in T.pal) c[k] = rgb(T.pal[k]);
-    const ink = rgb(T.ink), dim = (x, y, t) => { if (x >= 0 && x < W && y >= 0 && y < H) buf[y * W + x] = mix(buf[y * W + x], ink, t); };
-    for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) {
-      if (map[j][i] !== '#') continue;
-      const X = i * TS, Y = j * TS, under = at(i, j + 1), top = !at(i, j - 1), lone = !at(i - 1, j), last = !at(i + 1, j), v = hash(i, j);
-      if (i < 2 || i >= COLS - 2 || j === 0) {   // the frame
-        for (let y = Y; y < Y + 8; y++) for (let x = X; x < X + 8; x++) buf[y * W + x] = (i === 1 && x === X + 7) || (i === COLS - 2 && x === X) || (!under && y === Y + 7) || (top && j && y === Y) ? ink : frame[y * W + x];
-        if (!under) for (let x = X; x < X + 8; x++) { dim(x, Y + 8, 0.5); dim(x, Y + 9, 0.3); }
-        continue;
-      }
-      const rows = top ? T.top : T.fill, o = (i & 1) * 8, joint = ((i >> 1) + j) & 1;
-      for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
-        if (top && y === 0 && ((lone && x === 0) || (last && x === 7))) { dim(X + x, Y, 0.6); continue; }   // rounded ends
-        let ch = rows[y][o + x]; if (ch === 'J') ch = joint ? T.joint : rows[y][o + x - 1];
-        buf[(Y + y) * W + X + x] = (lone && x === 0) || (last && x === 7) || (!under && y === 7) ? ink : lone && x === 1 && y && y < 6 ? c[T.edge] : last && x === 6 && y && y < 6 ? c.S : c[ch];
-      }
-      if (under) continue;
-      for (let x = X; x < X + 8; x++) { dim(x, Y + 8, 0.5); dim(x, Y + 9, 0.35); dim(x, Y + 10, 0.18); }
-      if (T.ice && v % 3 && !lone && !last) { const x = X + 1 + v % 6, n = 2 + (v >> 4) % 2; for (let y = 0; y < n; y++) buf[(Y + 7 + y) * W + x] = c[y === n - 1 ? 's' : 'i']; }   // icicles
+  // ------------------------------------------------------------------ the five places
+  const PLACES = ['때밀이방', '대욕장', '눈 오는 노천탕', '불가마 사우나', '동네 목욕탕'], PAINT = [paintScrub, paintHall, paintSnow, paintSauna, paintBath], DARK = ['0d2230', '20132e', '141c40', '1d1220', '0f1c36'];
+  PG.SCENES = PLACES.map((name, i) => ({ name, paint: PAINT[i] }));
+  const kept = [], ROW = 8;
+  PG.sceneWork = function (theme) {
+    let k = kept[theme]; if (k && k.done) return true;
+    if (!k) {   // the first slice: the painting itself
+      const s = studio(77), frame = PG.SCENES[theme].paint(s), was = [s.M.slice(), s.L.slice(), s.K.slice()]; frame();
+      for (let q = 0; q < W * H; q++) if (!PG.FINE.isSide(q % W, (q / W) | 0)) { s.M[q] = was[0][q]; s.L[q] = was[1][q]; s.K[q] = was[2][q]; }   // (a frame stays in its frame)
+      kept[theme] = { buf: new Uint32Array(PG.FINE.W * PG.FINE.H), cut: s.develop(DARK[theme]), y: 0 }; return false;
     }
-  }
-
-  const PLACES = ['때밀이방', '대욕장', '눈 오는 노천탕', '불가마 사우나', '동네 목욕탕'], PAINT = [paintScrub, paintHall, paintSnow, paintSauna, paintBath];
-  PG.SCENES = PLACES.map((name, i) => ({ name, paint: PAINT[i], tiles: TILES[i] }));
-  const kept = [];
-  function keep(theme) {
-    if (!kept[theme]) { const s = studio(77), frame = PG.SCENES[theme].paint(s), wall = s.develop(true); frame(); kept[theme] = { wall, frame: s.develop() }; }
-    return kept[theme];
-  }
-  PG.sceneBuf = (theme) => keep(theme).wall;
-  PG.paintRound = function (theme, map) {
-    const k = keep(theme), buf = k.wall.slice(); paintTiles(buf, k.frame, map, PG.SCENES[theme].tiles);
-    return buf;
+    k.cut(k.buf, k.y, k.y + ROW); k.y += ROW; if (k.y < H) return false;
+    if (theme === 3) PG.FINE.logs(k.buf); k.cut = null; k.done = true; return true;
   };
-  PG.sceneReady = (theme) => !!kept[theme];
+  PG.sceneBuf = (theme) => { while (!PG.sceneWork(theme)); return kept[theme].buf; };
+  PG.sceneReady = (theme) => !!(kept[theme] && kept[theme].done);
+  // a map's picture in buf: its place, its platforms, the light on them. Each call does one slice (a row of tiles) and says
+  // whether that was the last
+  PG.roundJob = function (theme, map, buf) {
+    const R = map.length; let n = -1;
+    return () => {
+      if (n < 0) { if (PG.sceneWork(theme)) { buf.set(kept[theme].buf); n = 0; } return false; }
+      if (n < R) PG.FINE.tiles(buf, map, theme, n, n + 1); else PG.FINE.light(buf, map, theme, n - R, n - R + 1);
+      return ++n >= R * 2;
+    };
+  };
+  PG.paintRound = function (theme, map) { const buf = new Uint32Array(PG.FINE.W * PG.FINE.H), go = PG.roundJob(theme, map, buf); while (!go()); return buf; };
 })(window.PG);

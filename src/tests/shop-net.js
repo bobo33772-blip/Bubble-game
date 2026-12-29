@@ -120,7 +120,7 @@
   // how many pixels the items (and a lifted tag pointer) change
   function probe(fr, slot) {
     const p = fr.G.players.find((q) => q.slot === slot); if (!p) return -1;
-    const cv = doc(fr, 'pg-canvas'), x = cv.getContext('2d'), X = Math.round(p.x) - 4, Y = Math.round(p.y) - 12;
+    const cv = doc(fr, 'pg-canvas'), x = pgView(cv), X = Math.round(p.x) - 4, Y = Math.round(p.y) - 12;
     const grab = () => { fr.D.step(0); return x.getImageData(X, Y, 24, 28).data; };
     // (the start's invulnerability blinks an animal away every other 4 frames: both renders see it drawn)
     const manual = fr.G.manual, inv = fr.G.players.map((q) => q.invuln); for (const q of fr.G.players) q.invuln = 0;

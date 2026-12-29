@@ -1,5 +1,8 @@
 # 목욕탕 배경: 테마 5개를 서로 다른 장소로 (12-23)
 
+Since 12-29 the finished picture is cut to 768x624 cells and the platforms, the lamplight and the rules' numbers live in
+`src/fine.js`: read design/fine-grid.md after this. What a place is and how it is painted is still as below.
+
 Ask: "해당스킬써서 게임 디자인 퀄리티를 확 높이고싶은데 가능해" -> shown 지금 / A 동네 목욕탕 / B 눈 오는 노천탕 on the
 real battle frame -> "응 시작해주고 뭐 어떻게 할 건지 구조 먼저 짜고 알려줘 단계별로". After the first two scenes: "응 나머지
 3장도 그려줘, 그리고 이전보다 픽셀디자인이 퀄리티가 훨씬좋았으면 좋겠어" -> a new way of painting, and all five done again.
@@ -23,7 +26,7 @@ bathhouse. One flat tile is used for walls and platforms alike, and the steam is
 | 4 대리석 | 동네 목욕탕: 타일 벽화, 거울, 수도꼭지, ♨ 포렴 | 대중탕 한판 |
 
 ## Structure
-- `src/scenes.js` (before game.js in build.js ORDER): `PG.SCENES[theme] = { name, paint(studio) -> frame, tiles }`.
+- `src/scenes.js` (before game.js in build.js ORDER): `PG.SCENES[theme] = { name, paint(studio) -> frame }`.
   - `PG.sceneBuf(theme)`: the scene painted once and kept. `warmScenes` paints them one at a time in idle moments after
     boot, so a round start only copies one.
   - `PG.paintRound(theme, map)`: a copy of the kept scene + this map's joined tiles, ready for putImageData.
