@@ -21,7 +21,9 @@
     log('ROOMROW INFO panel ' + panel.clientHeight + '/' + panel.scrollHeight + ' scrolls ' + scrolls);
     const bg = getComputedStyle(row).backgroundColor;
     const alpha = (() => { const m = bg.match(/rgba?\(([^)]+)\)/); if (!m) return 0; const p = m[1].split(',').map((x) => parseFloat(x)); return p.length > 3 ? p[3] : 1; })();
-    ok('the row background is opaque', alpha >= 0.999, bg);
+    // (or the wooden board, whose picture is solid but for its rounded corners)
+    const board = /url\(/.test(getComputedStyle(row).borderImageSource) && /fill/.test(getComputedStyle(row).borderImageSlice);
+    ok('the row background is opaque', alpha >= 0.999 || board, bg);
     // sample the whole row (status text and the button strip): every point belongs to the row
     const r = row.getBoundingClientRect();
     const bad = [];

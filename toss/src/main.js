@@ -13,4 +13,4 @@ import '../../src/ait.js';                        // defines window.PG.Ait (a pl
 
 window.Peer = Peer;                               // what PG.Net's 'peer' transport looks for
 const SDK = { Analytics, Environment, Game, Review, SafeAreaInsets, Screen, Share, Storage, getUserKeyForGame, graniteEvent, onVisibilityChangedByTransparentServiceWeb };
-window.PG.Ait.boot(SDK, { scripts: ['sprites', 'animals', 'monsters', 'levels', 'fine', 'scenes', 'audio', 'net', 'game'].map((f) => `pg/${f}.js`) });
+window.PG.Ait.boot(SDK, { scripts: ['sprites', 'animals', 'monsters', 'levels', 'fine', 'scenes', 'menu', 'audio', 'net', 'game'].map((f) => `pg/${f}.js`) });

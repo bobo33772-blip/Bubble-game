@@ -91,22 +91,22 @@ window.PG = window.PG || {};
   const CHARS = {
     duck: { name: '꽥꽥이', animal: '고무 오리', col: '#ffd447', dark: '#3a2a10', role: '만능', tag: '처음이라면 꽥꽥이! 둥실 날고 메아리 쏘기',
       badge: '처음이라면 추천', stats: [3, 3, 3, 3], hue: '#ffe36b',
-      move: { name: '둥실 활공', how: '떨어질 때 점프를 꾹! 둥실둥실 천천히', word: '둥실~', touch: '꾹: 활공' }, bub: { name: '메아리 거품', desc: '멀리 갔다가 다시 돌아와요' } },
+      move: { name: '둥실 활공', how: '떨어질 때 점프를 꾹! 둥실둥실 천천히', tip: '점프를 꾹!', word: '둥실~', touch: '꾹: 활공' }, bub: { name: '메아리 거품', desc: '멀리 갔다가 다시 돌아와요' } },
     capy: { name: '까삐', animal: '카피바라', col: '#c4895a', dark: '#3a2414', role: '든든', tag: '느긋한 왕방울, 엉덩방아로 때를 불려요',
       badge: '왕방울 · 온탕 보호막', stats: [2, 3, 2, 3], hue: '#ffa98a',
-      move: { name: '털썩 엉덩방아', how: '공중에서 점프 한 번 더! 쿵, 때가 불어요', word: '털썩!', touch: '두 번: 쿵' }, bub: { name: '왕방울 거품', desc: '크고 느릿느릿, 잘 맞아요' } },
+      move: { name: '털썩 엉덩방아', how: '공중에서 점프 한 번 더! 쿵, 때가 불어요', tip: '점프 2번', word: '털썩!', touch: '두 번: 쿵' }, bub: { name: '왕방울 거품', desc: '크고 느릿느릿, 잘 맞아요' } },
     otter: { name: '해롱이', animal: '해달', col: '#9b6b47', dark: '#2e1c10', role: '돌격', tag: '휙 날아들어 세 갈래 물장구!',
       badge: '', stats: [4, 3, 2, 2], hue: '#5fe0c8',
-      move: { name: '휙 대시', how: '공중에서 점프 한 번 더! 옆으로 휙', word: '휙!', touch: '두 번: 대시' }, bub: { name: '물장구 거품', desc: '세 갈래로 촤악 퍼져요' } },
+      move: { name: '휙 대시', how: '공중에서 점프 한 번 더! 옆으로 휙', tip: '점프 2번', word: '휙!', touch: '두 번: 대시' }, bub: { name: '물장구 거품', desc: '세 갈래로 촤악 퍼져요' } },
     penguin: { name: '펭펭', animal: '펭귄', col: '#34406a', dark: '#141a30', role: '저격', tag: '배로 쭉 미끄러져 멀리 쏘는 저격수',
       badge: '', stats: [5, 3, 5, 1], hue: '#9fdcff',
-      move: { name: '쭉 배미끄럼', how: '공중에서 점프 한 번 더! 배로 쭉~', word: '쭉~', touch: '두 번: 쭉' }, bub: { name: '고드름 거품', desc: '빠르게 아주 멀리 날아가요' } },
+      move: { name: '쭉 배미끄럼', how: '공중에서 점프 한 번 더! 배로 쭉~', tip: '점프 2번', word: '쭉~', touch: '두 번: 쭉' }, bub: { name: '고드름 거품', desc: '빠르게 아주 멀리 날아가요' } },
     cat: { name: '냥냥', animal: '고양이', col: '#f2a65a', dark: '#4a2410', role: '곡예', tag: '2단 점프로 폴짝, 털실은 데굴데굴',
       badge: '', stats: [3, 5, 3, 3], hue: '#c9a8ff',
-      move: { name: '냥냥 2단 점프', how: '공중에서 점프 한 번 더! 더 높이', word: '냥냥!', touch: '두 번: 2단' }, bub: { name: '털실 거품', desc: '땅에서 쏘면 통통 굴러가요' } },
+      move: { name: '냥냥 2단 점프', how: '공중에서 점프 한 번 더! 더 높이', tip: '점프 2번', word: '냥냥!', touch: '두 번: 2단' }, bub: { name: '털실 거품', desc: '땅에서 쏘면 통통 굴러가요' } },
     frog: { name: '깨굴이', animal: '개구리', col: '#6cc644', dark: '#1d4a14', role: '함정', tag: '폴짝폴짝 뛰며 개구리알 함정 깔기',
       badge: '', stats: [3, 4, 1, 4], hue: '#9be86a',
-      move: { name: '깨굴 3단 뛰기', how: '착지하자마자 또 점프! 점점 높이', word: '깨굴!', touch: '착지 때 또' }, bub: { name: '개구리알 거품', desc: '앞에 멈춰 기다리는 함정' } },
+      move: { name: '깨굴 3단 뛰기', how: '착지하자마자 또 점프! 점점 높이', tip: '연달아!', word: '깨굴!', touch: '착지 때 또' }, bub: { name: '개구리알 거품', desc: '앞에 멈춰 기다리는 함정' } },
   };
   // the kit card's stat rows and its 능력 끄기 line (every animal the same base kit: 3/3/3/3)
   const STAT_NAMES = ['속도', '점프', '사거리', '연사'], STATS_OFF = [3, 3, 3, 3];
@@ -1402,22 +1402,46 @@ window.PG = window.PG || {};
   const FONT_CHARS = Object.keys(FONT_SRC);
   const FONT_IDX = {}; FONT_CHARS.forEach((ch, i) => { FONT_IDX[ch] = i; });
   const fontCache = {};
-  function fontAtlas(color) {
-    if (fontCache[color]) return fontCache[color];
-    const c = mk(FONT_CHARS.length * 6, 7), x = c.getContext('2d'); x.fillStyle = color;
-    FONT_CHARS.forEach((ch, i) => { const rows = FONT_SRC[ch].split('|'); for (let r = 0; r < 7; r++) for (let k = 0; k < 5; k++) if (rows[r][k] === '#') x.fillRect(i * 6 + k, r, 1, 1); });
-    fontCache[color] = c; return c;
+  // the letters at the screen's density: each 5x7 letter is grown to 15x21 cells with its corners rounded (Scale3x), a cell
+  // bolder, its lower third a shade darker
+  const GW = 5 * RES + 1, GH = 7 * RES + 1;
+  let glyphBits = null;
+  function glyphs() {
+    if (glyphBits) return glyphBits;
+    return (glyphBits = FONT_CHARS.map((ch) => {
+      const rows = FONT_SRC[ch].split('|'), on = (r, k) => r >= 0 && r < 7 && k >= 0 && k < 5 && rows[r][k] === '#', out = [];
+      const fat = Array.from({ length: GH }, () => new Array(GW).fill(false));
+      for (let r = 0; r < 7; r++) for (let k = 0; k < 5; k++) {
+        const e = on(r, k), a = on(r - 1, k - 1), b = on(r - 1, k), c = on(r - 1, k + 1), d = on(r, k - 1), f = on(r, k + 1), g = on(r + 1, k - 1), h2 = on(r + 1, k), i2 = on(r + 1, k + 1);
+        const C = [e, e, e, e, e, e, e, e, e];
+        if (b !== h2 && d !== f) {
+          C[0] = d === b ? d : e; C[1] = (d === b && e !== c) || (b === f && e !== a) ? b : e; C[2] = b === f ? f : e;
+          C[3] = (d === b && e !== g) || (d === h2 && e !== a) ? d : e; C[5] = (b === f && e !== i2) || (h2 === f && e !== c) ? f : e;
+          C[6] = d === h2 ? d : e; C[7] = (d === h2 && e !== i2) || (h2 === f && e !== g) ? h2 : e; C[8] = h2 === f ? f : e;
+        }
+        C.forEach((v, n) => { if (v) { const y = r * 3 + ((n / 3) | 0), x = k * 3 + n % 3; fat[y][x] = fat[y][x + 1] = fat[y + 1][x] = fat[y + 1][x + 1] = true; } });
+      }
+      fat.forEach((row, y) => { for (let x = 0; x < GW; x++) if (row[x]) { let w = 1; while (x + w < GW && row[x + w]) w++; out.push([x, y, w]); x += w; } });
+      return out;
+    }));
+  }
+  function fontAtlas(color, flat) {
+    const id = color + (flat ? '|' : ''); if (fontCache[id]) return fontCache[id];
+    const c = mk(FONT_CHARS.length * (GW + 2), GH), x = c.getContext('2d'); x.fillStyle = color;
+    glyphs().forEach((runs1, i) => { for (const [a, y, w] of runs1) x.fillRect(i * (GW + 2) + a, y, w, 1); });
+    if (!flat) { x.globalCompositeOperation = 'source-atop'; x.fillStyle = 'rgba(40,16,40,0.2)'; x.fillRect(0, 15, c.width, 7); x.fillStyle = 'rgba(255,255,255,0.35)'; x.fillRect(0, 0, c.width, 2); }
+    fontCache[id] = c; return c;
   }
   function textW(str, sc) { return str.length * 6 * sc - sc; }
   function drawGlyphs(g, c, str, x, y, sc) {
     for (let i = 0; i < str.length; i++) {
       let ch = str[i]; if (FONT_IDX[ch] === undefined) ch = ch.toUpperCase(); const gi = FONT_IDX[ch]; if (gi === undefined) continue;
-      g.drawImage(c, gi * 6, 0, 5, 7, x + i * 6 * sc, y, 5 * sc, 7 * sc);
+      g.drawImage(c, gi * (GW + 2), 0, GW, GH, x + i * 6 * sc, y, GW * sc / RES, GH * sc / RES);
     }
   }
   function textRun(g, str, x, y, color, o, sc) {
-    if (o.outline) { const oc = fontAtlas(o.outline); for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) drawGlyphs(g, oc, str, x + dx, y + dy, sc); }
-    if (o.shadow) drawGlyphs(g, fontAtlas(o.shadow), str, x, y + sc, sc);
+    if (o.outline) { const oc = fontAtlas(o.outline, true), e = 2 / RES; for (const [dx, dy] of [[-e, 0], [e, 0], [0, -e], [0, e], [e, e], [-e, e], [e, -e], [-e, -e]]) drawGlyphs(g, oc, str, x + dx, y + dy, sc); }
+    if (o.shadow) drawGlyphs(g, fontAtlas(o.shadow, true), str, x, y + sc * 2 / RES, sc);
     drawGlyphs(g, fontAtlas(color), str, x, y, sc);
   }
   // a line drawn a second time is kept as one picture at the screen's density (the scores, the clock: some 30 letters a
@@ -9683,27 +9707,6 @@ window.PG = window.PG || {};
     if (b.getAttribute('aria-label') !== aria) b.setAttribute('aria-label', aria);
     if (dom.shopNew && dom.shopNew.hidden === dot) dom.shopNew.hidden = !dot;
     if (dot && !HUB.nudged && shownOverlay === 'title') { HUB.nudged = true; b.classList.remove('is-nudge'); void b.offsetWidth; b.classList.add('is-nudge'); }
-    shopBtnFit();
-  }
-  // the label "상점" wherever the start row has room for it - measured, not by a width rule (review 2026-10-18: a 360 /
-  // 375 px phone has the room, a bare basket reads as a bath basket): labelled (is-label); else labelled with the start
-  // buttons' side padding a little tighter (is-snug on the row: a 360 px phone is 1 px short); else the icon alone
-  // (is-tight) - also where a fallback font while the web font loads makes the label too wide. Measured only while the
-  // title shows (showOverlay, fit(), the fonts arriving). Layout widths, not scrollWidth: the NEW dot's hop is a scale
-  // transform that would read as overflow mid-hop
-  function shopBtnFit() {
-    const b = dom.shopBtn, row = b && b.parentNode, card = row && row.closest('.pg-card'), ov = card && card.parentElement; if (!ov || shownOverlay !== 'title') return;
-    // (the row asks the card for its whole width - min-width: max-content - so the room is the widest the card may grow:
-    // its max-width of the overlay's content box, less its own padding and border; border-box sizing)
-    const px = (v) => parseFloat(v) || 0, cs = getComputedStyle(card), os = getComputedStyle(ov), ovW = ov.clientWidth - px(os.paddingLeft) - px(os.paddingRight);
-    const mw = cs.maxWidth, cardW = /%$/.test(mw) ? ovW * px(mw) / 100 : /px$/.test(mw) ? Math.min(ovW, px(mw)) : ovW;
-    const room = cardW - px(cs.paddingLeft) - px(cs.paddingRight) - px(cs.borderLeftWidth) - px(cs.borderRightWidth);
-    const kids = Array.from(row.children).filter((k) => !k.hidden), gap = px(getComputedStyle(row).columnGap);
-    const fits = () => kids.reduce((s, k) => s + k.offsetWidth, 0) + gap * Math.max(0, kids.length - 1) <= room - 1;   // (offsetWidths are rounded: a px to spare)
-    b.classList.remove('is-tight'); row.classList.remove('is-snug'); b.classList.add('is-label');
-    if (fits()) return;
-    row.classList.add('is-snug'); if (fits()) return;
-    row.classList.remove('is-snug'); b.classList.remove('is-label'); b.classList.add('is-tight');
   }
   // an item's picture for a cell / an equipment box: its art (얼굴: the front frame; a tube: both halves, as worn; an
   // effect: its 8x8 icon) cropped to its opaque box, cached; null without art (the cell then shows the slot's icon - never
@@ -10214,9 +10217,13 @@ window.PG = window.PG || {};
   // one particle: its alpha over its last fd frames; e8's big (2 px for its first `big` frames) and sw (a 1 px sway every
   // sw frames), gacha.md 4.3 - the world's draw, the podium's and the hub's
   function partDraw(x, q) {
-    const age = (q.max || 0) - q.life, sz = q.big && age < q.big ? 2 : q.sz;
+    // (on the art's own grid, u = one art pixel: a small one is three pixels, a big one a round drop with a light on it)
+    const age = (q.max || 0) - q.life, sz = q.big && age < q.big ? 2 : q.sz, u = 2 / RES;
+    const X = Math.round(q.x / u) * u + (q.sw ? ((age / q.sw) | 0) & 1 : 0), Y = Math.round(q.y / u) * u;
     x.globalAlpha = clamp(q.life / (q.fd || 8), 0, 1); x.fillStyle = q.c;
-    x.fillRect(Math.round(q.x) + (q.sw ? ((age / q.sw) | 0) & 1 : 0), Math.round(q.y), sz, sz);
+    if (sz < 2) { x.fillRect(X, Y, 2 * u, u); x.fillRect(X, Y + u, u, u); return; }
+    if (sz > 2) { x.fillRect(X, Y, sz, sz); return; }
+    x.fillRect(X + u, Y, u, 3 * u); x.fillRect(X, Y + u, 3 * u, u); x.fillStyle = '#ffffff'; x.fillRect(X, Y, u, u);
   }
   function hubDraw(name, fi, p, lk) {
     const cv = HUB.tab === 'shop' ? dom.shopViewCv : HUB.tab === 'draw' ? dom.gachaViewCv : dom.myViewCv; if (!cv) return;
@@ -10288,7 +10295,7 @@ window.PG = window.PG || {};
     dom.gachaOdds = $('pg-gacha-odds'); dom.gachaGrid = $('pg-gacha-grid'); dom.gachaSr = $('pg-gacha-sr'); dom.oddsBtn = $('pg-gacha-odds-btn');
     dom.tabDrawNew = $('pg-tab-draw-new'); dom.tabMyNew = $('pg-tab-my-new');
     troIcon($('pg-shop-ic'), 'shop');
-    try { if (document.fonts && document.fonts.addEventListener) listen(document.fonts, 'loadingdone', () => { shopBtnFit(); hubTopFit(); }); } catch (e) { /* ignore */ }
+    try { if (document.fonts && document.fonts.addEventListener) listen(document.fonts, 'loadingdone', hubTopFit); } catch (e) { /* ignore */ }
     // 마이페이지's row of six (looks-per-animal.md 4.1): one radio per animal in the game's order, a 32x32 bust and the 등 /
     // 효과 dot; a tap makes it the hub's animal (navigation: no sound; the pick is unchanged)
     if (dom.myAnis) {
@@ -10321,6 +10328,7 @@ window.PG = window.PG || {};
     click('pg-shop-btn', () => openHub('shop', 'title'));
     click('pg-tro', () => openHub('my', 'title'));
     click('pg-room-look', () => openHub('my', 'room'));
+    click('pg-room-more', () => roomMore());
     click('pg-hub-close', closeHub);
     click('pg-shop-buy', hubAct);
     click('pg-my-rec', () => openRec('hub'));
@@ -13252,7 +13260,7 @@ window.PG = window.PG || {};
     const ov = shownOverlay;
     if (ov === 'title' && G.mode === 'title' && !G.menuOpen) { aitExit(); return; }
     if (ov === 'friends') { netFriendsBack(); return; }
-    if (ov === 'room') { netLeave(''); return; }
+    if (ov === 'room') { if (!roomMore(false)) netLeave(''); return; }
     if (ov === 'hub') { if (HUB.draw.anim) drawSkip(); else closeHub(); return; }
     if (ov === 'rec') { closeRec(); return; }
     if (ov === 'att') { closeAtt(); return; }
@@ -13573,9 +13581,13 @@ window.PG = window.PG || {};
   }
   // the scenes are made once each, a slice at a time in idle moments after the page is up (all of one at a go would hold a
   // slow phone for a good part of a second), so a round start only copies a finished one
-  function warmScenes(t) {
-    if (t > 4) return;
-    if (PG.sceneReady(t)) warmScenes(t + 1); else setTimeout(() => inIdle(() => PG.sceneWork(t), () => warmScenes(t + 1)), 300);
+  // (the title's bath - map 2's - comes first: menuBath waits for it)
+  const WARM = [2, 0, 1, 3, 4];
+  function warmScenes(n) {
+    if (n > 0) bathPaint();
+    if (n >= WARM.length) return;
+    const t = WARM[n];
+    if (PG.sceneReady(t)) warmScenes(n + 1); else setTimeout(() => inIdle(() => PG.sceneWork(t), () => warmScenes(n + 1)), n ? 300 : 0);
   }
   // step() again and again in idle moments until it says true; a step that fails ends it (that work is done where it is needed)
   // (wait: the longest it stands back for a busy page, ms - a round's slices are about a millisecond, a scene's more)
@@ -14631,8 +14643,8 @@ window.PG = window.PG || {};
     }
   }
   function drawHUD() {
-    ctx.fillStyle = '#0a1a1d'; ctx.fillRect(0, 0, W, PF_TOP);
-    ctx.fillStyle = '#16363a'; ctx.fillRect(0, PF_TOP - 1, W, 1);
+    ctx.fillStyle = '#101a34'; ctx.fillRect(0, 0, W, PF_TOP);
+    ctx.fillStyle = '#2d4a7c'; ctx.fillRect(0, PF_TOP - 4 / RES, W, 2 / RES); ctx.fillStyle = '#080d1c'; ctx.fillRect(0, PF_TOP - 2 / RES, W, 2 / RES);
     if (G.gameMode === 'battle') { (G.party ? drawHUDParty : drawHUDBattle)(); return; }
     if (G.gameMode === 'coop') { drawHUDCoop(); return; }
     const lv = Math.max(0, G.lives);
@@ -14698,14 +14710,15 @@ window.PG = window.PG || {};
     const s = clamp(p.slot | 0, 0, MAX_PLAYERS - 1), id = s + '|' + w + '|' + h + '|' + (me ? 1 : 0);
     let c = hudArts.get(id);
     if (!c) {
-      c = mk(w, h); const hx = c.getContext('2d'), col = SLOT_COLS[s];
-      hx.globalAlpha = 0.16; hx.fillStyle = col; hx.fillRect(0, 0, w, h); hx.globalAlpha = 1;
-      if (me) { hx.fillStyle = '#ffffff'; hx.fillRect(0, h - 1, w, 1); }
-      hx.fillStyle = me ? '#ffffff' : col; hx.fillRect(0, 0, 7, Math.min(h, 9));
-      hx.drawImage(fontAtlas('#0a1a1d'), FONT_IDX[String(s + 1)] * 6, 0, 5, 7, 1, 1, 5, 7);
+      c = mk(w * RES, h * RES); const hx = c.getContext('2d'), col = SLOT_COLS[s], CW = c.width, CH = c.height, B = 7 * RES;
+      const box = (x0, y0, w0, h0, q) => { hx.fillStyle = q; hx.fillRect(x0 + 2, y0, w0 - 4, h0); hx.fillRect(x0, y0 + 2, w0, h0 - 4); };
+      box(0, 0, CW, CH, '#141f3d'); hx.globalAlpha = 0.12; box(0, 0, CW, CH, col); hx.globalAlpha = 0.5; hx.fillRect(2, 0, CW - 4, 2); hx.globalAlpha = 1;
+      const ink = me ? '#ffffff' : col; box(0, 0, B, Math.min(h, 9) * RES + 2, ink); hx.fillStyle = 'rgba(20,10,30,0.28)'; hx.fillRect(2, Math.min(h, 9) * RES - 1, B - 4, 3);
+      if (me) { hx.fillStyle = '#ffffff'; hx.fillRect(0, CH - RES, CW, RES); }
+      hx.drawImage(fontAtlas('#101a34', true), FONT_IDX[String(s + 1)] * (GW + 2), 0, GW, GH, 3, 3, GW, GH);
       hudArts.set(id, c);
     }
-    ctx.drawImage(c, x, y);
+    ctx.drawImage(c, x, y, w, h);
   }
   function drawHUDBattle() {
     const bt = G.battle, left = bt ? bt.left : 0;
@@ -14934,6 +14947,7 @@ window.PG = window.PG || {};
     const locking = name === 'over' || name === 'ending' || name === 'podium';
     if (locking) { menuLockFrame = G.frame + MENU_LOCK_FRAMES; clearKeys(); }
     for (const k of OVERLAYS) if (dom[k]) dom[k].hidden = k !== name;
+    if (dom.bath) dom.bath.hidden = !(G.mode === 'title' && name);
     // (an online panel opened from elsewhere starts at its top - 로비로 after a match must not land mid-settings - and
     // a re-render while it is open keeps its scroll)
     if (prev !== name && (name === 'friends' || name === 'room' || name === 'hub') && dom[name]) dom[name].scrollTop = 0;
@@ -14970,6 +14984,7 @@ window.PG = window.PG || {};
     if (dom.pauseBtn) dom.pauseBtn.disabled = !(name === null || name === 'pause' || name === 'party'); // (파티: the menu opens over a card too)
     // the online panels cover the whole stage (touch pads hidden); result cards / menu get the online buttons
     if (dom.app) dom.app.classList.toggle('pg-panel-open', name === 'friends' || name === 'room' || name === 'hub' || name === 'pal');
+    if (dom.app) { dom.app.dataset.panel = name || ''; if (name !== 'room') roomMore(false); bathWide(); }
     netCardLabels(name);
     aitSync(); aitScreen(name);                  // (앱인토스: back / awake / swipe for this screen, its screen log)
     if (name && dom[name]) {
@@ -15020,12 +15035,11 @@ window.PG = window.PG || {};
   function buildPicker() {
     if (!dom.pick) return;
     dom.pick.textContent = '';
-    dom.pick._lk = myLooks(); // (each bust wears its own animal's set: looks-per-animal.md 3)
     for (const c of CHAR_IDS) {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'pg-pick-btn'; b.setAttribute('role', 'radio'); b.dataset.char = c;
       b.setAttribute('aria-label', CHARS[c].name + ' (' + CHARS[c].animal + '): ' + CHARS[c].tag);
-      const cv = portraitCanvas(c, 'portrait_', 32, myLook(c)); cv.className = 'pg-pick-art'; cv.setAttribute('aria-hidden', 'true');
+      const cv = document.createElement('canvas'); cv.className = 'pg-pick-art'; cv.setAttribute('aria-hidden', 'true');
       const nm = document.createElement('span'); nm.className = 'pg-pick-name'; nm.textContent = CHARS[c].name;
       b.appendChild(cv); b.appendChild(nm);
       listen(b, 'click', (e) => { e.preventDefault(); firstGesture(); pickChar(c); });
@@ -15043,23 +15057,37 @@ window.PG = window.PG || {};
       paintArt(cv, f);
     }
   }
+  // animal c's idle frame in the worn set lk (its twin colour tw)
+  function idleOf(c, lk, tw) { const n = c + '_idle', f = frameOf(n, 0); return f ? lookFrame(tw > 0 ? twinFrame(f, n, tw) : f, n, 0, lk || LOOK0) : null; }
+  // the title's bath: five friends soak, each in its own set, and the picked one stands on the deck (rings where it sat)
+  function soakPicker() {
+    const ls = myLooks(); if (!PG.menuSoak || (dom.pick._lk === ls && dom.pick._sel === G.sel)) return;
+    const all = dom.pick._lk !== ls;
+    for (const b of dom.pick.querySelectorAll('[data-char]')) {
+      const c = b.dataset.char, i = CHAR_IDS.indexOf(c);
+      if (all || c === G.sel || c === dom.pick._sel) PG.menuSoak(b.firstChild, c === G.sel ? null : idleOf(c, aniLook(ls, c), 0), { flip: i > 2 });
+    }
+    const f = idleOf(G.sel, aniLook(ls, G.sel), 0), cv = dom.hero;
+    if (cv && f) { const x = cv.getContext('2d'), w = f.c.width * 2, hh = f.c.height * 2; x.imageSmoothingEnabled = false; x.clearRect(0, 0, cv.width, cv.height); x.drawImage(f.c, (cv.width - w) / 2, cv.height - hh, w, hh); }
+    dom.pick._lk = ls; dom.pick._sel = G.sel;
+  }
   function syncPicker() {
     if (!dom.pick) return;
-    pickArt(dom.pick); pickArt(dom.roomPick);
+    soakPicker(); pickArt(dom.roomPick);
     for (const b of dom.pick.querySelectorAll('[data-char]')) {
       const on = b.dataset.char === G.sel;
       b.setAttribute('aria-checked', on ? 'true' : 'false'); b.classList.toggle('on', on); b.tabIndex = on ? 0 : -1;
     }
-    // the picked animal's kit card (char-kits §12.2): name · animal, role chip, badge, tag, the 4 pip rows in its hue,
-    // 특기 and 거품 lines; the whole card in its aria-label (phones hide the tag / how / bubble lines). 능력 끄기 greys it
+    // the picked animal's kit card (char-kits §12.2): name · animal, role chip, the 특기 and its key, the 4 pip
+    // rows; the whole kit (tag, how, bubble) in its aria-label. 능력 끄기 greys it
     // with every bar at 3
     const d = CHARS[G.sel] || CHARS.duck, off = !!G.perksOff;
     if (dom.kit) {
       dom.kit.style.setProperty('--hue', d.hue); dom.kit.classList.toggle('off', off);
       dom.kit.setAttribute('aria-label', d.name + ' (' + d.animal + '): ' + d.tag + '. 특기 ' + d.move.name + ': ' + d.move.how + '. 거품 ' + d.bub.name + ': ' + d.bub.desc + (off ? '. ' + OFF_LINE : ''));
     }
-    setTxt(dom.pickName, d.name); setTxt(dom.pickAnimal, d.animal); setTxt(dom.pickRole, d.role); setTxt(dom.pickBadge, d.badge);
-    setTxt(dom.pickPerk, d.tag); setTxt(dom.pickMove, d.move.name); setTxt(dom.pickMoveHow, d.move.how); setTxt(dom.pickBub, d.bub.name); setTxt(dom.pickBubDesc, d.bub.desc);
+    setTxt(dom.pickName, d.name); setTxt(dom.pickAnimal, d.animal); setTxt(dom.pickRole, d.role);
+    setTxt(dom.pickMove, d.move.name); setTxt(dom.pickTip, d.move.tip);
     statPips(dom.pickStats, off ? STATS_OFF : d.stats);
     syncJumpSub();
   }
@@ -15143,6 +15171,46 @@ window.PG = window.PG || {};
       for (const [k, rows] of [['nl', TART_NL], ['nr', TART_NR], ['nd', TART_ND]]) { set(k, tartIcon(rows, '#fbf0d9', TART_K)); set(k + '-on', tartIcon(rows, '#ffd447', TART_K)); }
       t.classList.add('pg-art');
     } catch (e) { /* the plain buttons stay */ }
+  }
+  // ---- the pixel menus (design/pixel-menu.md; menu.js draws them): the frames and the logo become page.html's --art-*
+  // pictures once; the open-air bath stands behind the title and every card over it
+  function paintMenuArt() {
+    if (!dom.app || !PG.menuFrames || dom.app.classList.contains('pg-pix')) return;
+    try {
+      const f = PG.menuFrames(); f.logo = PG.menuLogo();
+      for (const k of Object.keys(f)) dom.app.style.setProperty('--art-' + k, 'url(' + f[k].toDataURL() + ')');
+      dom.app.classList.add('pg-pix');
+    } catch (e) { /* the plain boxes stay */ }
+    bathPaint();
+  }
+  const BATH = { full: false };
+  function bathPaint() { if (dom.bath && !BATH.full) try { BATH.full = PG.menuBath(dom.bath, 384, 336, { rim: 160, deck: 246 }); } catch (e) { /* the demo shows instead */ } bathWide(); }
+  // behind the panels (친구와 하기, 방, 상점 ...) the same bath fills the page; in the room its water lies exactly behind the
+  // seats, and it scrolls with them
+  function bathWide() {
+    const cv = dom.bathW, room = dom.room && !dom.room.hidden; if (!cv) return;
+    cv.hidden = !dom.app.classList.contains('pg-panel-open'); if (cv.hidden) return;
+    const u = 2 * (parseFloat(dom.app.style.getPropertyValue('--c')) || 1), w = Math.ceil(window.innerWidth / u);
+    let h = Math.ceil(window.innerHeight / u), rim = Math.min(170, Math.round(h * 0.36)), deck = Math.round(h * 0.74);
+    if (room && dom.roomPlayers) {
+      const r = dom.roomPlayers.getBoundingClientRect(), y = dom.room.scrollTop, t = dom.room.getBoundingClientRect().top;
+      rim = Math.max(40, Math.round((r.top + y) / u)); deck = Math.round((r.bottom + y) / u) + 7; h = Math.max(h, Math.ceil((t + dom.room.scrollHeight) / u));
+    }
+    const key = [w, h, rim, deck, PG.sceneReady(2)].join();
+    if (cv._key !== key) { cv._key = key; PG.menuBath(cv, w, h, { rim, deck, px: 1 }); cv.style.width = w * u + 'px'; cv.style.height = h * u + 'px'; }
+    bathScroll();
+  }
+  const bathScroll = () => { const y = dom.room && !dom.room.hidden ? dom.room.scrollTop : 0; dom.bathW.style.transform = y ? 'translateY(' + -y + 'px)' : ''; };
+  const bathUp = () => !!dom.bath && !dom.bath.hidden;
+  // a cell of the pictures in CSS px (--c) and whether they are drawn sharp (--ir), on the game screen and for the rest of
+  // the page (panels, header). .pg-lite: a cell so big there that a finger-high button takes the small soap bar
+  function menuCells() {
+    // (a phone-sized page takes the small cell whatever its density: the panels are laid out for it)
+    const dpr = window.devicePixelRatio || 1, small = window.innerWidth <= 600 || window.innerHeight <= 560;
+    const c = Math.max(1, dpr < 1.5 && !small ? Math.floor(2 * dpr) : Math.round(1.04 * dpr)) / (2 * dpr);
+    const put = (el, v) => { if (!el) return; const q = 2 * v * dpr; el.style.setProperty('--c', v.toFixed(4) + 'px'); el.style.setProperty('--ir', q >= 2.5 || Math.abs(q - Math.round(q)) < 0.02 ? 'pixelated' : 'auto'); };
+    put(dom.app, c); put(dom.screen, screenScale / RES);
+    if (dom.app) dom.app.classList.toggle('pg-lite', c > 0.62);
   }
   // the touch JUMP button's second line: my animal's move ("꾹: 활공", "두 번: 쿵"); hidden with 능력 끄기 (in a game:
   // my animal and the game's setting; on the title / in the room: the pick and the room's setting)
@@ -15450,6 +15518,7 @@ window.PG = window.PG || {};
     // the online panels are plain forms: buttons and inputs work as usual; Escape goes back
     if (shownOverlay === 'friends' || shownOverlay === 'room') {
       if (code === 'Escape' && shownOverlay === 'friends') { e.preventDefault(); netFriendsBack(); }
+      else if (code === 'Escape' && shownOverlay === 'room' && roomMore(false)) e.preventDefault();
       else if (code === 'KeyM' && !e.repeat) toggleMute();
       return;
     }
@@ -15646,8 +15715,9 @@ window.PG = window.PG || {};
     // phones: never below ~12.5 px so overlay text stays readable at 1.2-1.3x canvas scale
     dom.screen.style.setProperty('--fs', clamp(s * 6, touchMode ? 12.5 : 11, 22).toFixed(2) + 'px');
     dom.screen.style.setProperty('--pg-px', (Math.floor(W * s) / W).toFixed(3)); // (파티's card demo: one canvas pixel)
-    shopBtnFit();          // (v4 shop: the 상점 button's label only where it fits)
+    menuCells();
     hubTopFit();           // (the hub's tab row and coin chip on one line where they fit)
+    bathWide();
   }
   function setupDOM() {
     try {
@@ -15667,9 +15737,9 @@ window.PG = window.PG || {};
     dom.soundBtn = $('pg-sound'); dom.pauseBtn = $('pg-pausebtn'); dom.stickZone = $('pg-stick-zone'); dom.stick = $('pg-stick'); dom.stickKnob = $('pg-stick-knob');
     dom.podium = $('pg-podium'); dom.friends = $('pg-friends'); dom.podiumSum = $('pg-podium-sum'); dom.party = $('pg-party');
     dom.overTeam = $('pg-over-team'); dom.endTeam = $('pg-end-team'); dom.endSub = $('pg-end-sub');
-    dom.pick = $('pg-pick'); dom.pickName = $('pg-pick-name'); dom.pickPerk = $('pg-pick-perk');
-    dom.kit = $('pg-kit'); dom.pickAnimal = $('pg-pick-animal'); dom.pickRole = $('pg-pick-role'); dom.pickBadge = $('pg-pick-badge'); dom.pickStats = $('pg-pick-stats');
-    dom.pickMove = $('pg-pick-move'); dom.pickMoveHow = $('pg-pick-movehow'); dom.pickBub = $('pg-pick-bub'); dom.pickBubDesc = $('pg-pick-bubdesc');
+    dom.pick = $('pg-pick'); dom.pickName = $('pg-pick-name');
+    dom.kit = $('pg-kit'); dom.pickAnimal = $('pg-pick-animal'); dom.pickRole = $('pg-pick-role'); dom.pickTip = $('pg-pick-tip'); dom.hero = $('pg-hero'); dom.bath = $('pg-bath'); dom.bathW = $('pg-bathw'); dom.pickStats = $('pg-pick-stats');
+    dom.pickMove = $('pg-pick-move');
     dom.tJumpSub = $('pg-t-jump-sub');
     // (v4 trophies: the title badge, 내 기록, the friends panel's chip)
     dom.rec = $('pg-rec'); dom.tro = $('pg-tro'); dom.troN = $('pg-tro-n'); dom.troName = $('pg-tro-name'); dom.troLg = $('pg-tro-lg'); dom.troNew = $('pg-tro-new');
@@ -15683,7 +15753,7 @@ window.PG = window.PG || {};
     try { const fw = document.querySelector('#pg-fontwarm .pg-fw-sign'); if (fw) fw.textContent += ' ' + GAME_NAME + ' ' + LEVELS.map((l) => l.name).join(' ') + ' ' + BOSS_TEXT; } catch (e) { /* ignore */ }
     try { const fb = document.querySelector('#pg-fontwarm .pg-fw-body'); if (fb) fb.textContent += ' ' + BOSS_TEXT + ' ' + V3_TEXT + ' ' + TRO_TEXT + ' ' + PARTY_TEXT + ' ' + SHOP_TEXT + ' ' + GACHA_TEXT + ' ' + ATT_TEXT; } catch (e) { /* ignore */ }
     try { const fs2 = document.querySelector('#pg-fontwarm .pg-fw-sign'); if (fs2) fs2.textContent += ' ' + V3_TEXT + ' ' + TRO_TEXT + ' ' + PARTY_TEXT + ' ' + SHOP_TEXT + ' ' + GACHA_TEXT + ' ' + ATT_TEXT; } catch (e) { /* ignore */ }
-    paintCups(document); paintCoins(document); paintTouchArt();
+    paintCups(document); paintCoins(document); paintTouchArt(); paintMenuArt();
     const click = (id, fn) => { const el = $(id); if (el) listen(el, 'click', (e) => { e.preventDefault(); fn(); if (el.closest('#pg-head')) el.blur(); }); };
     click('pg-start', startGame);
     click('pg-friends-btn', openFriends);
@@ -15948,7 +16018,7 @@ window.PG = window.PG || {};
       // load. Only a 60 Hz frame (or a long one) redraws without a step
       if (n === 0 && dt > 0 && dt < STEP_MS * 0.75) { if (shownOverlay === 'hub') hubTick(); aitTick(); return { n, drew: false }; }
     }
-    render();
+    if (bathUp() && BATH.full && !G.manual) syncDOM(); else render(); // (the bath covers the demo: its picture need not be drawn)
     if (shownOverlay === 'hub') hubTick(); // (v4 shop: the hub's preview animates on its own)
     aitTick();                             // (앱인토스: a game state change reaches the bridge - only when one happened)
     return { n, drew: true };
@@ -17798,6 +17868,7 @@ window.PG = window.PG || {};
     click('pg-copy', () => copyCode());
     const form = $('pg-join-form');
     if (form) listen(form, 'submit', (e) => { e.preventDefault(); firstGesture(); netJoin(dom.code ? dom.code.value : ''); });
+    if (dom.room) listen(dom.room, 'scroll', bathScroll, { passive: true });
     if (dom.code) listen(dom.code, 'input', () => { const v = dom.code.value.replace(/[^a-zA-Z0-9]/g, '').slice(0, 4).toUpperCase(); if (v !== dom.code.value) dom.code.value = v; });
     if (dom.nick) {
       listen(dom.nick, 'change', () => { dom.nick.value = netSetNick(dom.nick.value); });
@@ -18028,6 +18099,24 @@ window.PG = window.PG || {};
     }
     if (dom.gamesEmpty) dom.gamesEmpty.hidden = NET.games.length > 0;
   }
+  // a phone on its side shows the room's settings as a few lines; 바꾸기 (a guest: 규칙) opens the whole list over the page
+  function roomMore(on) {
+    const b = $('pg-room-optbox'), m = $('pg-room-more'); if (!b || !m) return false;
+    const was = b.classList.contains('is-open'); if (on === undefined) on = !was;
+    b.classList.toggle('is-open', on); dom.app.classList.toggle('is-more', on); m.setAttribute('aria-expanded', on ? 'true' : 'false');
+    setTxt(m, on ? '닫기' : NET.role === 'host' ? '바꾸기' : '규칙');
+    return was && !on;
+  }
+  function roomRows(stake) {
+    const el = $('pg-room-rows'); if (!el) return;
+    const o = NET.opts, A = ARENAS[o.arena], bet = !AIT.on && stake ? [['트로피', troStakeTxt(stake)]] : [];
+    const R = NET.mode === 'battle' ? [['경기장', A ? A.name : '랜덤'], ['시간', o.time + '분'], ['몬스터', o.monsters === false ? '없어요' : '나와요']].concat(bet)
+      : NET.mode === 'party' ? [['미니게임', (o.rounds === 5 ? 5 : 3) + '판'], ['능력', o.perks ? '있어요' : '없어요']].concat(troPartyOn() ? bet : [])
+      : [['목숨', '함께 써요'], ['쓰러지면', '거품 구조']];
+    const key = JSON.stringify(R); if (el._key === key) return;
+    el._key = key; el.textContent = '';
+    for (const [k, v] of R) { const d = h('div'); d.append(h('dt', '', k), h('dd', '', v)); el.appendChild(d); }
+  }
   function renderRoom() {
     if (!dom.room || NET.screen !== 'room' && NET.screen !== 'game') return;
     NET.roomN = (NET.roomN | 0) + 1; // (for the tests: mp.state roomRenders)
@@ -18053,20 +18142,22 @@ window.PG = window.PG || {};
         for (let s = 0; s < MAX_PLAYERS; s++) {
           const r = NET.roster.find((q) => q.slot === s);
           const li = h('li', 'pg-pc' + (r ? '' : ' is-empty') + (r && s === mySlot ? ' is-me' : ''));
-          if (!r) { li.textContent = '빈 자리'; dom.roomPlayers.appendChild(li); continue; }
+          const cv = document.createElement('canvas'); cv.setAttribute('aria-hidden', 'true');
+          if (!r) { PG.menuSoak(cv, null, { tub: true }); li.append(cv, h('span', 'pg-pc-free0', '빈 자리')); dom.roomPlayers.appendChild(li); continue; }
           li.style.setProperty('--slot', SLOT_COLS[s]);
-          const cv = portraitCanvas(r.char, 'portrait_', 32, lkOf(r), twinAt(r) ? s : 0); cv.setAttribute('aria-hidden', 'true');
+          PG.menuSoak(cv, idleOf(r.char, lkOf(r), twinAt(r) ? s : 0), { flip: s > 1 });
+          const pl = h('div', 'pg-pc-plate');
           // (안 걸고 참여: a seat that plays the stake without putting it in gets a small mark under its count; 트로피 부족 is
           // left for a guest that can do neither - an older page, or an older host's room)
           const t = cupOf(r), free = troSeatFree(r), short = s !== 0 && !canAfford(r), old = s !== 0 && seatOld(r), rd = seatReady(r);
           const tag = s === 0 ? h('span', 'pg-pc-tag is-host', '방장') : old ? h('span', 'pg-pc-tag is-short', PARTY_TX.refresh) : short ? h('span', 'pg-pc-tag is-short', '트로피 부족') : rd ? h('span', 'pg-pc-tag is-ready', '준비 완료') : h('span', 'pg-pc-tag', '기다리는 중');
           if (s !== 0 && rd && !short && !old) { const ck = portraitCanvas('', SPR_READY, 8); ck.setAttribute('aria-hidden', 'true'); tag.prepend(ck); }
           const tro = h('span', 'pg-pc-tro'); tro.appendChild(troChip(t));
-          li.append(cv, h('b', 'pg-pc-nick', r.nick), h('span', 'pg-pc-char', CHARS[r.char].name), tro);
-          if (free) li.appendChild(h('span', 'pg-pc-free', '안 걸고 참여'));
-          li.appendChild(tag);
-          if (s === mySlot) li.appendChild(h('span', 'pg-pc-me', '나'));
-          li.appendChild(h('i', 'pg-pc-n', (s + 1) + 'P'));
+          pl.append(h('i', 'pg-pc-n', (s + 1) + 'P'), h('b', 'pg-pc-nick', r.nick));
+          if (s === mySlot) pl.appendChild(h('span', 'pg-pc-me', '나'));
+          pl.append(tro, tag);
+          if (free) pl.appendChild(h('span', 'pg-pc-free', '안 걸고 참여'));
+          li.append(cv, pl);
           li.setAttribute('aria-label', (s + 1) + '번 ' + SLOT_NAMES[s] + ': ' + r.nick + ', ' + CHARS[r.char].name + ', ' +
             (t >= 0 ? '트로피 ' + t + '개, ' + LEAGUES[leagueOf(t)].name : '트로피 모름') + (free ? ', 안 걸고 참여' : '') + ', ' + (s === 0 ? '방장' : old ? PARTY_TX.refresh : short ? '트로피 부족' : rd ? '준비 완료' : '기다리는 중'));
           dom.roomPlayers.appendChild(li);
@@ -18103,6 +18194,7 @@ window.PG = window.PG || {};
     const seg = dom.room.querySelector('[data-modes]'); if (seg) seg.hidden = !host;
     if (dom.roomOpts) dom.roomOpts.hidden = !host || NET.mode === 'coop';
     syncOpts(dom.roomOpts, host);
+    roomRows(stake); roomMore($('pg-room-optbox') && $('pg-room-optbox').classList.contains('is-open'));
     if (dom.roomSum) {
       dom.roomSum.hidden = host;
       const o = NET.opts, A = ARENAS[o.arena];
@@ -18182,6 +18274,7 @@ window.PG = window.PG || {};
     // (친구 초대: the room's button - a host in its room phase, signed in or on a preview; 친구 순위 over the room follows)
     if (dom.roomIv) { const on = host && NET.ph === 'room' && (palOn() || palDemoOn()); if (dom.roomIv.hidden === on) dom.roomIv.hidden = !on; }
     if (PAL.open) palRender();
+    bathWide();
   }
   // the party room's rules (9.1): points by the room's size, ties, the games (3 players: no 거품 축구 - listed with the
   // next PR), coins by the room's practice kind q, the trophies (a staked party - troPartyOn: what each final place gets,
