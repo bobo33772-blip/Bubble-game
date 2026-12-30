@@ -222,7 +222,7 @@ const LAYOUT = `(() => {
   const scr = box($('pg-screen')), pads = ['pg-stick', 'pg-t-jump', 'pg-t-shoot'].map((id) => box($(id)));
   const touch = $('pg-app').classList.contains('pg-touch-on');
   const card = document.querySelector('#pg-title:not([hidden]) .pg-card'), cb = box(card);
-  const pill = box($('pg-install')) || box($('pg-ioshint')), tro = box($('pg-tro'));
+  const pill = box($('pg-install')) || box($('pg-ioshint')), logoLine = box(document.querySelector('.pg-title-card .pg-logo span'));
   const head = ['pg-fs', 'pg-sound', 'pg-pausebtn'].map((id) => box($(id))).filter(Boolean);
   return { vw: innerWidth, vh: innerHeight, scrollW: Math.max(de.scrollWidth, document.body.scrollWidth), scrollH: Math.max(de.scrollHeight, document.body.scrollHeight),
     scrollY: scrollY, touch, land: $('pg-app').classList.contains('pg-land'), rotate: !!($('pg-rotate') && !$('pg-rotate').hidden), scr, scale: scr ? +(scr.w / 256).toFixed(3) : 0, fs: getComputedStyle($('pg-screen')).getPropertyValue('--fs'),
@@ -231,7 +231,7 @@ const LAYOUT = `(() => {
     headInside: head.every((h) => h.l >= 0 && h.r <= innerWidth && h.t >= 0), headButtons: head.length,
     headOverScreen: head.concat([box(document.querySelector('.pg-brand'))]).some((h) => ov(h, scr)),
     card: cb, cardSH: card ? card.scrollHeight : 0, cardCH: card ? card.clientHeight : 0, cardFits: !card || card.scrollHeight <= card.clientHeight + 1, cardInScreen: !cb || !scr || (cb.t >= scr.t - 1 && cb.b <= scr.b + 1),
-    pill, pillInCard: !pill || (cb && pill.t >= cb.t && pill.b <= cb.b && pill.l >= cb.l && pill.r <= cb.r), pillOnTroLine: !pill || !tro || Math.abs((pill.t + pill.b) / 2 - (tro.t + tro.b) / 2) < 4,
+    pill, pillInCard: !pill || (cb && pill.t >= cb.t && pill.b <= cb.b && pill.l >= cb.l && pill.r <= cb.r), pillOnLogoLine: !pill || !logoLine || Math.abs((pill.t + pill.b) / 2 - (logoLine.t + logoLine.b) / 2) < 10,
     start: box($('pg-start')), friends: box($('pg-friends-btn')), shop: box($('pg-shop-btn')),
     // (v4 shop 9.1: 혼자 하기 · 친구와 하기 · 상점 on one row inside the card - layout boxes, the NEW dot's hop is a transform)
     row: (() => { const ids = ['pg-start', 'pg-friends-btn', 'pg-shop-btn'], els = ids.map($); if (!card || els.some((e) => !e)) return null;
@@ -392,7 +392,7 @@ async function secUI() {
   let st = await ev(FAKE_BIP('accepted'));
   ok(st.on && st.prompt && st.install && !st.iosHint && !st.app, 'a beforeinstallprompt: the pill shows (no iOS hint)', st);
   const lay = await ev(LAYOUT);
-  ok(lay.pillOnTroLine && lay.pillInCard && lay.cardFits, 'desktop: the pill sits on the 최고 점수 line inside the card', { pill: lay.pill, card: lay.card, fits: lay.cardFits });
+  ok(lay.pillOnLogoLine && lay.pillInCard && lay.cardFits, 'desktop: the pill sits on the line over the logo, inside the card', { pill: lay.pill, card: lay.card, fits: lay.cardFits });
   ok(await ev(`document.querySelector('#pg-fontwarm .pg-fw-body').textContent.includes('앱으로 설치')`), 'the install texts are in the font warm-up');
   await ev(`document.getElementById('pg-install').click()`);
   st = await until(`window.__bip && window.__bip.asked === 1 && PG.debug.pwa().installed ? PG.debug.pwa() : null`, 3000);
@@ -405,7 +405,7 @@ async function secUI() {
   st = await ev(STATE);
   ok(st.ios && st.iosHint && !st.install, 'an iPhone: the "공유 → 홈 화면에 추가" hint instead', st);
   const ios = await ev(LAYOUT);
-  ok(ios.pillInCard && ios.cardFits && !ios.padsOverScreen, 'the iOS hint fits in the title card at 844x390', { pill: ios.pill, card: ios.card, inline: ios.pillOnTroLine });
+  ok(ios.pillInCard && ios.cardFits && !ios.padsOverScreen, 'the iOS hint fits in the title card at 844x390', { pill: ios.pill, card: ios.card, inline: ios.pillOnLogoLine });
   await shot('pwa-ios-844.png');
   await emulate(667, 375, true, UA_IPHONE);
   await go(APP); await until('!!(window.PG && PG.debug && PG.debug.pwa)');

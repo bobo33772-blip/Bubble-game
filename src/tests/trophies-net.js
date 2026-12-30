@@ -482,9 +482,13 @@
     await until(() => N(H).tro.R && same(N(H).tro.R.f, [2]), 3000);
     const Rp = N(H).tro.R;
     ok('party R: m \'p\', o[4] = 10, pv = ' + PV + ', R.f = [2] (the short seat plays without the stake)', Rp && Rp.m === 'p' && Rp.o[4] === 10 && Rp.pv === PV && same(Rp.f, [2]) && N(A).party.pv === PV, [Rp, N(A).party.pv]);
+    // (a page this low keeps the settings behind 바꾸기: open the sheet as a host would, and close it again below)
+    const more = doc(H, 'pg-room-more'), sheet = more.getClientRects().length > 0 && more.getAttribute('aria-expanded') !== 'true';
+    if (sheet) more.click();
     const bets = doc(H, 'pg-room-opts').querySelector('.pg-bets'), betBtns = bets ? [...bets.querySelectorAll('button')] : [];
     ok('party room: the 트로피 걸기 row shows for the host, enabled up to its count (the 판 수 row still last)', !!bets && !bets.hidden && bets.getClientRects().length > 0 && betBtns.filter((b) => +b.dataset.bet <= 100).every((b) => !b.disabled)
       && [...doc(H, 'pg-room-opts').querySelectorAll('[data-for]')].filter((e) => !e.hidden).pop().querySelector('[data-rounds]') !== null, [bets && bets.hidden, betBtns.map((b) => b.disabled)]);
+    if (sheet) more.click();
     const wantRules = ['판돈 20개 (2명이 10개씩): 건 사람끼리 최종 등수대로 나눠요', '안 걸고 참여: 등수 점수만 받아요 · 1등 +15 · 2등 +5 · 3등 -6',
       '끝까지 하면 파티마다 오늘 트로피 보너스 +5 (꼴등 빼고 · 하루 40개까지)', '견습 리그는 등수로 잃지 않아요 · 파티 중간에 나가면 꼴찌로 쳐요'];
     await until(() => P3.every((f) => wantRules.every((l) => rulesOf(f).includes(l))), 3000);

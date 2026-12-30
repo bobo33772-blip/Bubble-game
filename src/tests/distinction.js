@@ -56,7 +56,9 @@
   // Re-taken the same day for one pixel size all over (fine.js, design/fine-grid.md): with only that taken out again (the old
   // places, bubbles as they were, no contact shade) the build gave the three before exactly (286301197, 1462873744, 1368792520)
   // - and once more for the dots of the scrub mitts in the first place (-209132077, -679051449, 706056220 before them)
-  const BASE = [-1650345040, 1653436611, -1256423016];
+  // Re-taken 2026-12-30 for the score letters, the score bar and the sparks (design/pixel-menu.md): with the sparks off, the
+  // playfield under the bar hashed the same in the build before and after (285869093, 811296043, 2051713433)
+  const BASE = [1904540614, 683297828, -1683670351];
   const SLOT_COLS = ['#ffd447', '#f6a6bd', '#7fdcc8', '#8dc9ff'];
   const SLOT_RAMP = [
     ['#fff1a6', '#ffd447', '#e39a1e', '#a8661a'],
@@ -412,16 +414,16 @@
     const box = (x, y) => hex(px(x, y));
     t('6 HUD battle: slots 0, 1 and 3 -> slot 4\'s number box at x = 205; still there after slot 2 leaves', () => {
       battle(D4, 0); L.removePlayer(2); calm(); render();
-      if (box(205, 0) !== SLOT_COLS[3] || box(211, 8) !== SLOT_COLS[3]) return 'box ' + box(205, 0) + ' ' + box(211, 8);
-      if (box(153, 0) === SLOT_COLS[2]) return 'slot 3 panel still drawn';
+      if (box(206, 0) !== SLOT_COLS[3] || box(211, 8) !== SLOT_COLS[3]) return 'box ' + box(206, 0) + ' ' + box(211, 8);
+      if (box(154, 0) === SLOT_COLS[2]) return 'slot 3 panel still drawn';
       L.removePlayer(1); calm(); render();
-      if (box(205, 0) !== SLOT_COLS[3] || box(1, 0) !== SLOT_COLS[0] || box(53, 0) === SLOT_COLS[1]) return 'after the leave ' + [box(1, 0), box(53, 0), box(205, 0)];
+      if (box(206, 0) !== SLOT_COLS[3] || box(2, 0) !== SLOT_COLS[0] || box(54, 0) === SLOT_COLS[1]) return 'after the leave ' + [box(2, 0), box(54, 0), box(206, 0)];
     });
     t('6 HUD battle: number box solid, the number in the HUD ink, the icon at x0 + 8, the score at x0 + 17', () => {
       battle(['duck', 'cat', 'frog', 'otter'], 0); render();
       const X = [1, 53, 153, 205];
       for (let s = 0; s < 4; s++) {
-        let ink = 0; for (let x = X[s]; x < X[s] + 7; x++) for (let y = 0; y < 9; y++) if (box(x, y) === '#0a1a1d') ink++;
+        let ink = 0; for (let x = X[s]; x < X[s] + 7; x++) for (let y = 0; y < 9; y++) if (box(x, y) === '#101a34') ink++;
         if (ink < 4) return 'slot ' + (s + 1) + ' number pixels ' + ink;
         const ic = D.twinPixels('life_' + P(s).char, 0, 0), img = raw.getImageData((X[s] + 8) * K, 0, 8 * K, 8 * K).data;
         let ok = 0, n = 0; for (let o = 0; o < ic.data.length; o += 4) if (ic.data[o + 3]) { n++; if (img[o] === ic.data[o] && img[o + 1] === ic.data[o + 1] && img[o + 2] === ic.data[o + 2]) ok++; }
@@ -432,14 +434,14 @@
     });
     t('6 HUD co-op: 2 players -> panels at x0 = 2 and 65 (63 wide each, not stretched), nothing at 128', () => {
       coop(['duck', 'cat'], 0); render();
-      if (box(2, 8) !== SLOT_COLS[0] || box(65, 8) !== SLOT_COLS[1]) return [box(2, 8), box(65, 8)];
+      if (box(3, 8) !== SLOT_COLS[0] || box(66, 8) !== SLOT_COLS[1]) return [box(3, 8), box(66, 8)];   // (x0 + 1: a panel's corners are rounded)
       if (box(128, 8) === SLOT_COLS[2] || box(128, 8) === SLOT_COLS[1]) return 'a third panel ' + box(128, 8);
       coop(['duck', 'cat', 'frog', 'otter'], 0); render();
-      for (let s = 0; s < 4; s++) if (box(2 + s * 63, 8) !== SLOT_COLS[s]) return 'slot ' + (s + 1) + ' ' + box(2 + s * 63, 8);
+      for (let s = 0; s < 4; s++) if (box(3 + s * 63, 8) !== SLOT_COLS[s]) return 'slot ' + (s + 1) + ' ' + box(3 + s * 63, 8);
     });
     t('6 HUD: no white number box or underline offline (local players have no "me")', () => {
       battle(D4, 0); render();
-      for (const x of [1, 53, 153, 205]) if (box(x, 0) === '#ffffff' || box(x + 20, 15) === '#ffffff') return 'white at ' + x;
+      for (const x of [1, 53, 153, 205]) if (box(x + 1, 0) === '#ffffff' || box(x + 20, 15) === '#ffffff') return 'white at ' + x;
     });
 
     // ================================================================== 7. bubbles
@@ -692,8 +694,8 @@
     }
     t('8 me (staged): my HUD panel - white number box and white underline; the others in their slot colour', () => {
       battle(D4, 0); stage(1); calm(); render();
-      if (box(53, 0) !== '#ffffff' || box(55, 15) !== '#ffffff' || box(100, 15) !== '#ffffff') return 'mine ' + [box(53, 0), box(55, 15), box(100, 15)];
-      if (box(1, 0) !== SLOT_COLS[0] || box(3, 15) === '#ffffff' || box(205, 0) !== SLOT_COLS[3]) return 'others ' + [box(1, 0), box(3, 15), box(205, 0)];
+      if (box(54, 0) !== '#ffffff' || box(55, 15) !== '#ffffff' || box(100, 15) !== '#ffffff') return 'mine ' + [box(54, 0), box(55, 15), box(100, 15)];
+      if (box(2, 0) !== SLOT_COLS[0] || box(3, 15) === '#ffffff' || box(206, 0) !== SLOT_COLS[3]) return 'others ' + [box(2, 0), box(3, 15), box(206, 0)];
       unstage();
     });
     t('8 me (staged): my tag - the 나 chip and a white ring, full even 16 px from the others; nobody else white', () => inRoom(() => {

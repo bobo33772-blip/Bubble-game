@@ -96,8 +96,10 @@
     const chips = (f) => cards(f).map((li) => { const c = li.querySelector('.pg-pc-n'); return c ? c.textContent : ''; });
     ok('room: every filled seat card carries its number chip 1P-3P (every page)', F.every((f) => J(chips(f)) === J(['1P', '2P', '3P', ''])), F.map(chips));
     // (review 2026-10-18: my card's 나 is a white chip like the in-game one, and only my card has the white ring)
-    const meCard = (f) => cards(f).map((li, k) => { const m = li.querySelector('.pg-pc-me'); return m ? k + ':' + f.w.getComputedStyle(m).backgroundColor + ':' + li.classList.contains('is-me') + ':' + /255, 255, 255/.test(f.w.getComputedStyle(li).boxShadow) : ''; }).filter(Boolean);
-    ok('room: my card alone has the white 나 chip and the white ring (every page, its own seat)', F.every((f, k) => J(meCard(f)) === J([k + ':rgb(255, 255, 255):true:true']) && cards(f).filter((li) => /255, 255, 255/.test(f.w.getComputedStyle(li).boxShadow)).length === 1), F.map(meCard));
+    // (the ring lies round the name plate since the pixel menus)
+    const plateRing = (f, li) => { const q = li.querySelector('.pg-pc-plate'), o = q && f.w.getComputedStyle(q); return !!o && o.outlineStyle === 'solid' && parseFloat(o.outlineWidth) >= 1 && /255, 255, 255/.test(o.outlineColor); };
+    const meCard = (f) => cards(f).map((li, k) => { const m = li.querySelector('.pg-pc-me'); return m ? k + ':' + f.w.getComputedStyle(m).backgroundColor + ':' + li.classList.contains('is-me') + ':' + plateRing(f, li) : ''; }).filter(Boolean);
+    ok('room: my card alone has the white 나 chip and the white ring (every page, its own seat)', F.every((f, k) => J(meCard(f)) === J([k + ':rgb(255, 255, 255):true:true']) && cards(f).filter((li) => plateRing(f, li)).length === 1), F.map(meCard));
     const port = (f, k) => cards(f)[k] && cards(f)[k].querySelector('canvas');
     const h0 = canvasHash(port(H, 0)), h1 = canvasHash(port(H, 1)), g1h = canvasHash(port(G1, 1));
     ok('room: the second duck\'s portrait is drawn in its twin colour (not the first duck\'s picture), the same on its own page', h0 !== h1 && g1h === h1, [h0, h1, g1h]);
@@ -138,7 +140,7 @@
       list.every((o) => o.mine === o.white) && list.some((o) => o.mine && o.chip === '나' && !o.cmp && o.t === '나' + ['방장', '오리둘', '개굴'][k])), T);
     // my HUD panel
     const X = [1, 53, 153];
-    const hud = F.map((f) => X.map((x) => [px(f, x, 0), px(f, x + 2, 15)]));
+    const hud = F.map((f) => X.map((x) => [px(f, x + 1, 0), px(f, x + 2, 15)]));   // (x0 + 1: a panel's corners are rounded)
     ok('my HUD panel has the white number box and underline, the others their slot colour (every page)', F.every((f, k) => X.every((x, s) =>
       s === me(f) ? hud[k][s][0] === '#ffffff' && hud[k][s][1] === '#ffffff' : hud[k][s][0] === SLOT_COLS[s] && hud[k][s][1] !== '#ffffff')), hud);
     // ---- 3. a trapped player's ring

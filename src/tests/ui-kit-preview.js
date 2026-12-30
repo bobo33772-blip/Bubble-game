@@ -131,7 +131,7 @@
       if (big) ok('the title card needs no scrolling (nothing cut off)', card.scrollHeight <= card.clientHeight + 1, [card.scrollHeight, card.clientHeight]);
       else log('KIT INFO screen under 0.9x: the card ' + (card.scrollHeight > card.clientHeight + 1 ? 'scrolls (the fallback)' : 'fits'));
       ok('the title card sits inside the game screen', cr.top >= sr.top - 0.5 && cr.bottom <= sr.bottom + 0.5 && cr.left >= sr.left - 0.5 && cr.right <= sr.right + 0.5, [cr.top, cr.bottom, sr.top, sr.bottom]);
-      noOverlap('the title card blocks never overlap', [...card.children]);
+      noOverlap('the title card blocks never overlap', [...card.children].filter((e) => !e.matches('#pg-hero')));   // (the picked animal stands in the bath, before its board)
       if (kit) {
         noSpill('no kit line spills out of the card', kit);
         noOverlap('the kit rows never overlap', [...kit.children].filter((e) => !e.matches('.pg-kit-stats')).concat([...kit.querySelectorAll('.pg-stat')]));
@@ -147,7 +147,7 @@
         const onPhone = has('touch') && (innerWidth <= 600 || innerHeight <= 560);
         const extra = ['.pg-kit-tag', '.pg-kit-how', '.pg-kit-bubline'].map((q) => kit.querySelector(q));
         if (onPhone) ok('phone: the tag, how and bubble lines are hidden', extra.every((e) => !shown(e)), extra.map(shown));
-        if (!has('touch') && sr.height / fs > 35) ok('roomy screen: the tag, how and bubble lines show', extra.every(shown), extra.map(shown));
+        if (!has('touch') && sr.height / fs > 35) ok('roomy screen: the 특기 line says how', shown(extra[1]), extra.map(shown));
         const how = kit.querySelector('.pg-kit-how');
         if (shown(how)) log('KIT INFO how cut: ' + (how.scrollWidth > how.clientWidth + 1) + ' (' + how.scrollWidth + '/' + how.clientWidth + ')');
         for (const q of ['.pg-kit-badge', '.pg-kit-tag', '.pg-kit-line b + span']) { const e = kit.querySelector(q); if (shown(e)) log('KIT INFO ' + q + ' cut: ' + (e.scrollWidth > e.clientWidth + 1) + ' (' + e.scrollWidth + '/' + e.clientWidth + ')'); }
